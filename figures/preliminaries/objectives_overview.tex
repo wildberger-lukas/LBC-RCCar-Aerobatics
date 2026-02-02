@@ -1,0 +1,183 @@
+\begin{tikzpicture}
+    \def\myscale{0.7}
+    \begin{scope}[scale=\myscale, transform shape]
+    
+        \begin{scope}[scale=2.5, transform shape]
+            % Node with an image, scaled down by 50%, rotated 45 degrees, positioned at (0,0)
+            \node[anchor=center, scale=0.1] at (0,0) {\includegraphics[angle=0]{figures/preliminaries/ramp.pdf}};
+            % Node with an image, scaled down by 50%, rotated 45 degrees, positioned at (0,0)
+            \node[anchor=center, scale=0.015] at (-2.33,-1.35) {\includegraphics[angle=0]{figures/preliminaries/car_projection.png}};
+    
+            % % Draw trajectory
+            \draw[dashed, line width=0.2mm, dash pattern=on 1mm off 1mm] plot[smooth] coordinates {
+                (-2.08, -1.17)
+                (-1.095, -0.61)
+                (-1.03, -0.57)
+                (-0.98, -0.53)
+                (-0.93, -0.5)
+                (-0.88, -0.45)
+                (-0.83, -0.41)
+                (-0.78, -0.36)
+                (-0.73, -0.31)
+                (-0.68, -0.25)
+                (-0.63, -0.19)
+                (-0.58, -0.125)
+                (-0.53, -0.05)
+                (-0.48, 0.02)
+                (-0.43, 0.11)
+                (-0.38, 0.21)
+                (-0.33, 0.33)
+                (-0.28, 0.47)
+                (-0.23, 0.6)
+                (-0.18, 0.75)
+                (-0.13, 0.87)
+                (-0.08, 1.01)
+                (-0.03, 1.15)
+                (0.02, 1.29)
+                (0.07, 1.43)
+                (0.12, 1.565)
+                (0.17, 1.7)
+                (0.22, 1.85)
+                (0.27, 2.02)
+                (0.29, 2.15)
+                (0.27, 2.23)
+                (0.22, 2.29)
+                (0.17, 2.3)
+                (0.12, 2.28)
+                (0.07, 2.25)
+                (0.02, 2.21)
+                (-0.03, 2.15)
+                (-0.08, 2.04)
+                (-0.1, 1.95)
+                (-0.08, 1.8)
+                (-0.03, 1.69)
+                (0.02, 1.6)
+                (0.07, 1.52)
+                (0.12, 1.45)
+                (0.17, 1.37)
+                (0.22, 1.28)
+                (0.27, 1.21)
+                (0.32, 1.13)
+                (0.37, 1.05)
+                (0.42, 0.97)
+                (0.47, 0.89)
+                (0.5, 0.85)
+          };
+    
+            \draw[dashed, line width=0.2mm, dash pattern=on 1mm off 1mm] plot[smooth] coordinates {
+                (0.87, 0.64)
+                (0.92, 0.638)
+                (0.97, 0.65)
+                (1.02, 0.66)
+                (1.07, 0.67)
+                (1.12, 0.68)
+                (1.17, 0.71)
+                (1.22, 0.73)
+                (1.27, 0.76)
+                (1.32, 0.79)
+                (1.37, 0.82)
+                (1.42, 0.85)
+                (1.47, 0.88)
+                (1.52, 0.91)
+                (1.57, 0.94)
+                (1.62, 0.97)
+                (1.82, 1.09)
+          };
+    
+            % Draw MPPI Samples
+            \draw[green!95!orange, line width=0.25mm, opacity=0.5] plot[smooth] coordinates {
+                (-2.08, -1.17)
+                (-1.095, -0.61)
+            };
+      
+            \draw[green!5!orange, line width=0.25mm, opacity=0.5] plot[smooth] coordinates {
+                (-2.08, -1.17)
+                (-1.295, -0.45)
+            };
+    
+            \draw[green!5!orange, line width=0.25mm, opacity=0.5] plot[smooth] coordinates {
+                (-2.08, -1.17)
+                (-0.795, -0.77)
+            };
+    
+            \draw[green!75!orange, line width=0.25mm, opacity=0.5] plot[smooth] coordinates {
+                (-2.08, -1.17)
+                (-1.88, -1.05)
+                (-1.68, -0.95)
+                (-1.48, -0.81)
+                (-1.28, -0.68)
+                (-1.08, -0.57)
+                (-0.88, -0.47)
+            };
+            
+            \draw[green!75!orange, line width=0.25mm, opacity=0.5] plot[smooth] coordinates {
+                (-2.08, -1.17)
+                (-1.88, -1.12)
+                (-1.68, -1.03)
+                (-1.48, -0.85)
+                (-1.28, -0.75)
+                (-1.08, -0.63)
+                (-0.88, -0.53)
+            };
+    
+            \draw[green!50!orange, line width=0.25mm, opacity=0.5] plot[smooth] coordinates {
+                (-2.08, -1.17)
+                (-1.88, -1.05)
+                (-1.68, -0.92)
+                (-1.48, -0.73)
+                (-1.28, -0.58)
+                (-1.08, -0.43)
+            };
+    
+            \draw[green!30!orange, line width=0.25mm, opacity=0.5] plot[smooth] coordinates {
+                (-2.08, -1.17)
+                (-1.88, -1.17)
+                (-1.68, -1.12)
+                (-1.48, -1.03)
+                (-1.28, -0.85)
+                (-1.08, -0.78)
+                (-0.88, -0.68)
+                (-0.78, -0.58)
+            };
+    
+            \draw[green!20!orange, line width=0.25mm, opacity=0.5] plot[smooth] coordinates {
+                (-2.08, -1.17)
+                (-1.88, -1.11)
+                (-1.68, -1.09)
+                (-1.48, -1.01)
+                (-1.28, -0.98)
+                (-1.08, -0.88)
+                (-0.88, -0.75)
+                (-0.68, -0.67)
+            };
+        \end{scope}
+
+        % 1) Hardware Platform Box
+        \node[draw, rounded corners, scale=1/\myscale, fill=blue!10, align=left] at (-5.8, 0.39) {\begin{tabular}{@{}c@{\hspace{0.2cm}}l@{}}
+                \textbf{1)} & \begin{tabular}{l} 
+                                Hardware \\ 
+                                Platform 
+                              \end{tabular}
+            \end{tabular}};
+        \draw[-{Stealth}, thick, blue!50] (-5.8, -0.61) -- (-5.8, -2.7);
+
+        % 2) Modelling \( f(x,u) \) Box
+        \node[draw, rounded corners, scale=1/\myscale, fill=green!10, align=center] at (3.5, -3.4) {\begin{tabular}{@{}c@{\hspace{0.2cm}}l@{}}
+                \textbf{2)} & \begin{tabular}{l} 
+                                Dynamics Modeling \\ 
+                                $\mathbf{f}(\mathbf{x}_k,\mathbf{u}_k) = \mathbf{f}_n(\mathbf{x}_k,\mathbf{u}_k) + \mathbf{f}_l(\mathbf{x}_k,\mathbf{u}_k)$ 
+                              \end{tabular}
+            \end{tabular}};
+        \draw[-{Stealth}, thick, green!50] (-1.48, -3.4) -- (-4.8, -3.4);
+
+        % 3) Control Box
+        \node[draw, rounded corners, scale=1/\myscale, fill=red!10, align=center] at (-3.5, 3.26) {\begin{tabular}{@{}c@{\hspace{0.2cm}}l@{}}
+                \textbf{3)} & \begin{tabular}{l} 
+                                Control
+                              \end{tabular}
+            \end{tabular}};
+        \draw[-{Stealth}, thick, red!50] (-3.5, 2.64) -- (-3.5, -1.0);
+        
+    \end{scope}
+    
+\end{tikzpicture}

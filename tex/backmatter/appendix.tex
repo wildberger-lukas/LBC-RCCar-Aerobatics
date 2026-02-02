@@ -1,0 +1,252 @@
+\chapter{Appendix}
+
+\section{System Identification}
+\label{sec:system_identificaion_appendix}
+Here, we provide the estimated inertia tensor of the model race car, the optimized model parameters of the dynamic bicycle model, and the configuration used for the optimization-based system identification.
+
+\paragraph{Inertia Tensor}\quad\\
+\begin{table}[H]
+    \centering
+    \caption{Inertia tensor of the model race car.}
+    \begin{tabular}{|l|l|}
+        \hline
+        \textbf{Parameter} & \textbf{Value} [\unit{\kilo\gram\square\meter}] \\ \hline
+        $I_{XX}$ & 0.02346 \\
+        $I_{YY}$ & 0.06136 \\
+        $I_{ZZ}$ & 0.07260 \\
+        $I_{XY}$ & -0.04725 \\
+        $I_{YZ}$ & -0.00094 \\
+        $I_{ZX}$ & -0.00149 \\ \hline
+    \end{tabular}
+    \label{tab:inertia_tensor}
+\end{table}
+
+\newpage
+\paragraph{Dynamic Bicycle Model Parameters}\quad\\
+\begin{table}[H]
+    \centering
+    \caption{Parameter description of the dynamic bicycle model.}
+    \begin{tabular}{|l|l|l|l|}
+        \hline
+        \textbf{Parameter Name} & \textbf{Symbol} & \textbf{Value} & \textbf{Unit} \\
+        \hline
+        \textbf{Mass and Geometry} & & & \\
+        \hline
+        Mass of the vehicle & $m$ & 3.0960 & \unit{\kilo\gram} \\
+        Moment of Inertia (zz) & $I_{ZZ}$ & 0.07986 & \unit{\kilo\gram\square\meter} \\
+        Front Length & $l_f$ & 0.1388 & \unit{\meter} \\
+        Rear Length & $l_r$ & 0.1806 & \unit{\meter} \\
+        \hline
+        \textbf{Tire Parameters} & & & \\
+        \hline
+        Rear Stiffness Factor & $B_r$ & 0.2228 & \unit{\per\rad} \\
+        Rear Shape Factor & $C_r$ & 3.6746 & $-$ \\
+        Rear Peak Factor & $D_r$ & 56.451 & \unit{\newton} \\
+        Front Stiffness Factor & $B_f$ & 3.991 & \unit{\per\rad} \\
+        Front Shape Factor & $C_f$ & 0.2662 & $-$ \\
+        Front Peak Factor & $D_f$ & 52.1528 & \unit{\newton} \\
+        Continuity Velocity & $\epsilon$ & 0.2 & \unit{\meter\per\second} \\
+        \hline
+        \textbf{Motor Parameters} & & & \\
+        \hline
+        Motor Constant 1 & $C_{m,1}$ & 120.0097 & \unit{\newton} \\
+        Motor Constant 2 & $C_{m,2}$ & 0.001207 & \unit{\newton\second\per\meter} \\
+        Transmission Ratio & $\gamma$ & 0.6 & $-$ \\
+        \hline
+        \textbf{Drag Coefficients} & & & \\
+        \hline
+        Rolling Resistance & $C_{d,0}$ & 2.7448 & \unit{\newton} \\
+        Viscous Friction & $C_{d,1}$ & 5.8189 & \unit{\newton\second\per\meter} \\
+        Aerodynamic Drag & $C_{d,2}$ & 0.00006153 & \unit{\newton\square\second\per\square\meter} \\
+        \hline
+        \textbf{Steering} & & & \\
+        \hline
+        Maximum Steering Angle & $\delta_{\text{max}}$ & 0.4152 & \unit{\rad} \\
+        \hline
+    \end{tabular}
+    \label{tab:dynamic_bicycle_params}
+\end{table}
+
+\newpage
+\paragraph{System Identification Cost Parameters}\quad\\
+\begin{table}[H]
+    \centering
+    \caption[System identification cost parameters.]{Parameters for the cost matrices, and discount factor. The parameter cost matrix is a diagonal matrix where every diagonal element has value $P$. The state cost matrix is a diagonal matrix containing only entries for the states given in the table.}
+    \begin{tabular}{|c|c|}
+        \hline
+        \textbf{Cost parameter} & \textbf{Value} \\ \hline
+        $P$ & $10^{-3}$ \\ \hline
+        $Q_x$ & $0.01$ \\ \hline
+        $Q_y$ & $0.01$ \\ \hline
+        $Q_{v_x}$ & $0.1$ \\ \hline
+        $Q_{v_y}$ & $0.6$ \\ \hline
+        $Q_{\omega_z}$ & $0.1$ \\ \hline
+        $\gamma$ & $0.99$ \\
+        \hline
+    \end{tabular}
+    \label{tab:sysid_cost_params}
+\end{table}
+
+\newpage
+\paragraph{System Identification Parameter Bounds}\quad\\
+\begin{table}[H]
+    \centering
+    \caption[System identification parameter ranges.]{Feasible parameter ranges used in the system identification. The ranges were determined from physical considerations, and preliminary experiments.} 
+    \begin{tabular}{|c|c|c|}
+        \hline
+        \textbf{Parameter} & \textbf{Lower Bound} & \textbf{Upper Bound} \\ \hline
+        $m$ & $3.0618$ & $3.7422$ \\ \hline
+        $I_{ZZ}$ & $0.06534$ & $0.07986$ \\ \hline
+        $l_f$ & $0.135$ & $0.2$ \\ \hline
+        $l_r$ & $0.135$ & $0.2$ \\ \hline
+        $B_r$ & $0.0$ & $4.0$ \\ \hline
+        $C_r$ & $0.0$ & $4.0$ \\ \hline
+        $D_r$ & $0.0$ & $70.0$ \\ \hline
+        $B_f$ & $0.0$ & $4.0$ \\ \hline
+        $C_f$ & $0.0$ & $4.0$ \\ \hline
+        $D_f$ & $0.0$ & $70.0$ \\ \hline
+        $\epsilon$ & $0.2$ & $0.2$ \\ \hline
+        $C_{m,1}$ & $120.0$ & $220.0$ \\ \hline
+        $C_{m,2}$ & $0.0$ & $10.0$ \\ \hline
+        $\gamma$ & $0.4$ & $0.6$ \\ \hline
+        $C_{d,0}$ & $0.0$ & $20.0$ \\ \hline
+        $C_{d,1}$ & $0.0$ & $20.0$ \\ \hline
+        $C_{d,2}$ & $0.0$ & $20.0$ \\ \hline
+        $\delta_{\text{max}}$ & $0.415$ & $0.458$ \\ \hline
+    \end{tabular}
+    \label{tab:sysid_feasible_params}
+\end{table}
+
+\newpage
+\section{Control}
+Here, we provide the supplementary material for the control chapter of this thesis. This includes algorithm outlines for the \acrfull{mppi} control, and hyperparameters used for the trajectory optimizer and controlers.
+
+\subsection{Trajectory Optimization}
+Here, we provide the cost parameters used for the trajectory optimization.
+
+\begin{table}[H]
+    \centering
+    \caption[Trajectory optimization cost parameters.]{Parameters for the trajectory optimizer costs.}
+    \begin{tabular}{|c|c|}
+        \hline
+        \textbf{Cost parameter} & \textbf{Value} \\ \hline
+        $q_c$ & $150.0$ \\
+        $q_l$ & $700.0$ \\
+        $q_s$ & $2.0$ \\ 
+        $\lambda_{u,\text{duty}}$ & $0.2$ \\ 
+        $\lambda_{u,\text{steer}}$ & $0.0$ \\ 
+        $\lambda_{\Delta u,\text{duty}}$ & $50.0$ \\ 
+        $\lambda_{\Delta u,\text{steer}}$ & $30.0$ \\
+        $\lambda_{\Delta^2 u,\text{duty}}$ & $25.0$ \\ 
+        $\lambda_{\Delta^2 u,\text{steer}}$ & $15.0$ \\
+        \hline
+    \end{tabular}
+    \label{tab:traj_opt_cost_params}
+\end{table}
+
+\newpage
+\subsection{Model Predictive Path Integral Control}
+Here, we provide an outline of the standard \acrfull{mppi} control algorithm. Furthermore, we provide the cost, and controller parameters used in our experiments.
+
+\begin{algorithm}[H]
+\caption{Model Predictive Path Integral Control \cite{mppi_refinement_paper}}
+\label{alg:mppi_base}
+\begin{algorithmic}[1]
+\Statex \textbf{Given: } $\mathbf{f}:\ \text{Dynamics Model}$
+\Statex \hspace{1.5cm} $R,\ N:\ \text{\# of rollouts, Prediction horizon}$
+\Statex \hspace{1.5cm} $c,\ V:\ \text{Cost parameters}$ 
+\Statex \hspace{1.5cm} $\boldsymbol{\Sigma},\ \lambda,\ \alpha:\ \text{Control parameters}$ 
+\Statex \hspace{1.5cm} $\mathbf{U}=[\mathbf{u}_0,\dots,\mathbf{u}_{N-1}]:\ \text{Initial control sequence}$ 
+\Statex 
+
+\While{task not completed}
+    \State $\mathbf{x}_0\leftarrow\texttt{subscribe\_state()};$
+    \For{$r\leftarrow1\textbf{ to }R$}
+        \State $\mathbf{x}^{r}_{0}\leftarrow\mathbf{x}_0;$
+        \State Sample $\mathcal{E}^{r}=[\boldsymbol{\varepsilon}^{r}_0,\dots,\boldsymbol{\varepsilon}^{r}_{N-1}],\ \boldsymbol{\varepsilon}^{r}_{k}\sim\mathcal{N}(\mathbf{0},\boldsymbol{\Sigma});$
+        \For{$k\leftarrow0\textbf{ to }N-1$}
+            \State $\mathbf{v}^{r}_{k}=\mathbf{u}_{k} + \boldsymbol{\varepsilon}^{r}_{k};$
+            \State $\mathbf{x}^{r}_{k+1} = \mathbf{f}(\mathbf{x}^{r}_{k},\mathbf{v}^{r}_{k});$
+            \State $C_r\mathrel{+}=c(\mathbf{x}^{r}_{k+1})+\lambda(1-\alpha)\mathbf{u}^{\top}_{k}\boldsymbol{\Sigma}^{-1}(\mathbf{v}^{r}_{k}-\mathbf{u}_{k});$
+        \EndFor
+        \State $C_r\mathrel{+}=V(\mathbf{x}^{r}_{N});$
+    \EndFor
+    \State $\rho\leftarrow\min(\mathbf{C});$
+    \State $\eta \leftarrow \sum_{r=1}^{R} \exp\left(-\frac{1}{\lambda}(C_r-\rho)\right);$
+    \For{$r\leftarrow1\textbf{ to }R$}
+        \State $w_{r}\leftarrow\frac{1}{\eta}\exp\left(-\frac{1}{\lambda}(C_r-\rho)\right);$
+    \EndFor
+    \State $\mathbf{U}\leftarrow\mathbf{U} + \text{SVG}\ast\left(\sum_{r=1}^{R}w_r\mathcal{E}^{r}\right);$
+    \State $\texttt{send\_to\_actuators}(\mathbf{u}_0);$
+    \For{$k\leftarrow1\textbf{ to }N-1$}
+        \State $\textbf{u}_{k-1}\leftarrow\textbf{u}_{k};$
+    \EndFor
+    \State $\textbf{u}_{N-1}\leftarrow\texttt{initialize}(\textbf{u}_{N-1});$
+\EndWhile
+
+\end{algorithmic}
+\end{algorithm}
+
+\newpage
+\paragraph{Trajectory Tracking Cost Parameters}\quad\\
+\begin{table}[H]
+    \centering
+    \caption[Tracking control cost parameters.]{Parameters for the trajectory tracking costs.}
+    \begin{tabular}{|c|c|}
+        \hline
+        \textbf{Cost parameter} & \textbf{Value} \\ \hline
+        $q_{\mathbf{p}}$ & $4.0$ \\
+        $q_{\mathbf{q}}$ & $0.2$ \\
+        $q_{\mathbf{v}}$ & $0.4$ \\ 
+        $q_{\boldsymbol{\omega}}$ & $0.2$ \\ 
+        $R_{\text{duty}}$ & $0.015$ \\
+        $R_{\text{steer}}$ & $0.0015$ \\
+        $\Delta R_{\text{duty}}$ & $0.15$ \\
+        $\Delta R_{\text{steer}}$ & $0.015$ \\
+        \hline
+    \end{tabular}
+    \label{tab:tracking_cost_parameters}
+\end{table}
+
+\newpage
+\paragraph{Simulation Controller Parameters}\quad\\
+\begin{table}[H]
+    \centering
+    \caption[Simulation \acrshort{mppi} controller parameters.]{Parameters for the simulated \acrshort{mppi} controllers.}
+    \begin{tabular}{|c|c|c|}
+        \hline
+        \textbf{Parameter} & \textbf{(S)MPPI} & \textbf{(S)MPPI-AIS} \\ \hline
+        $R$ & $1000$ & $200$ \\
+        $L$ & $1$ & $5$ \\
+        $\nu_{\text{CE}}$ & - & $0.8$ \\ 
+        \cline{2-3}
+        $N$ & \multicolumn{2}{c|}{$30$} \\ 
+        $\sigma_{\text{duty}}$ & \multicolumn{2}{c|}{0.05} \\
+        $\sigma_{\text{steer}}$ & \multicolumn{2}{c|}{0.25} \\
+        $\lambda$ & \multicolumn{2}{c|}{$3.5$} \\ 
+        $\alpha$ & \multicolumn{2}{c|}{$1.0$} \\
+        \hline
+    \end{tabular}
+    \label{tab:sim_mppi_params}
+\end{table}
+
+\paragraph{Real-world Controller Parameters}\quad\\
+\begin{table}[H]
+    \centering
+    \caption[Real-world \acrshort{mppi} controller parameters.]{Controller parameters used for the real-world harware experiments.}
+    \begin{tabular}{|c|c|c|}
+        \hline
+        \textbf{Parameter} & \textbf{Hybrid / Baseline} & \textbf{Nominal} \\ \hline
+        $R$ & $180$ & $280$ \\
+        $L$ & $4$ & $5$ \\
+        \cline{2-3}
+        $\nu_{\text{CE}}$ & \multicolumn{2}{c|}{$0.8$} \\
+        $N$ & \multicolumn{2}{c|}{$30$} \\ 
+        $\sigma_{\text{duty}}$ & \multicolumn{2}{c|}{0.05} \\
+        $\sigma_{\text{steer}}$ & \multicolumn{2}{c|}{0.25} \\
+        $\lambda$ & \multicolumn{2}{c|}{$3.5$} \\ 
+        $\alpha$ & \multicolumn{2}{c|}{$1.0$} \\
+        \hline
+    \end{tabular}
+    \label{tab:real_mppi_parameters}
+\end{table}

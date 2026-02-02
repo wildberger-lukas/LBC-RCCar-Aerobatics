@@ -1,0 +1,209 @@
+\chapter{Hardware}
+\label{sec:hardware}
+This chapter details the hardware contributions of this thesis, focused on developing a reliable self-driving research platform. The foundation of this platform is the \textit{Traxxas Slash 4x4 VXL} (cf. Figure~\ref{fig:traxxas_slash}), a 1:10 scale model racing car. Building upon this base, the platform has been extensively modified and optimized for autonomous control, as illustrated in Figure~\ref{fig:final_hardware}.
+
+The \textit{Traxxas Slash 4x4 VXL}, a 1:10 scale remote-controlled model race car, serves as the foundation for the developed platform. It is equipped with a high-performance brushless \acrfull{dc} motor that drives a four-wheel-drive drivetrain, achieving speeds up to \qty{100}{\kilo\meter\per\hour}. Precision steering is achieved by a high-power servo controlling the front wheels, while four shock absorbers effectively mitigate the forces encountered during dynamic maneuvers. Its successful use in human-operated aerobatic competitions underscores its suitability as a robust and adaptable foundation for implementing and testing learning-based control strategies.
+
+\begin{figure}[htb]
+    \centering
+    \begin{subfigure}[t]{0.49\textwidth}
+        \centering
+        \includegraphics[height=1.6in]{figures/hardware/traxxas_slash.png}
+        \caption{Traxxas Slash 4x4 VXL \cite{traxxas_slash}.}
+        \label{fig:traxxas_slash}
+    \end{subfigure}%
+    ~ 
+    \begin{subfigure}[t]{0.49\textwidth}
+        \centering
+        \includegraphics[height=2.3in]{figures/hardware/final_hardware_platform.png}
+        \caption{Final model race car hardware platform.}
+        \label{fig:final_hardware}
+    \end{subfigure}
+    \caption[Overview of the hardware platform]{Overview of the model race car base platform (a) and the adapted platform suitable for learning-based control applications (b).}
+    \label{fig:hardware_platform_evolution}
+\end{figure}
+
+Building on this foundation, the primary objective of this chapter is to develop a reliable hardware platform that offers an intuitive interface for learning-based control. As discussed in Section~\ref{sec:lbc}, the system interacts with the controller by receiving control inputs and providing observations necessary for estimating the full dynamical state of the rigid body. Therefore, we identify four key requirements for the hardware platform:
+
+\begin{enumerate}
+    \item \textbf{Compute Power:} The platform should integrate an x86 CPU capable of running a full Linux operating system, providing sufficient computational resources for real-time state estimation and execution of learning-based controllers.
+    \item \textbf{Actuation Interface:} The platform must deliver a precise, low-latency control interface, enabling the compute unit to issue throttle and steering setpoints at frequencies up to \qty{1}{\kilo\hertz}.
+    \item \textbf{Sensory Modalities:} To enable robust perception and accurate state estimation, the platform should incorporate a multi-sensor array, including an \acrshort{imu} for inertial measurements, Vicon markers for precise external tracking, and wheel encoders to monitor wheel speeds.
+    \item \textbf{Mechanical Robustness:} The platform must be mechanically robust to withstand the physical stresses associated with aerobatic maneuvers.
+\end{enumerate}
+
+To meet these requirements, we extend the base platform with an on-board single-chip computer in Section~\ref{sec:compute_power}. In Section~\ref{sec:actuation_interface}, we implement a motor controller to interface with the actuators, while Section~\ref{sec:sensory_modalities} details the incorporation of an array of on-board sensors, and an external global positioning system to observe the system's state. These modifications ensure that the hardware platform is well-equipped to support advanced learning-based control for complex aerobatic tasks. An overview of the final platform interfaces is illustrated in Figure~\ref{fig:hardware_interface_overview}.
+
+\begin{figure}[tb]
+    \centering
+    \includestandalone{figures/hardware/communication_overview}
+    \caption[Overview of the interfaces of the hardware platform.]{Overview of the interfaces of the hardware platform. Here, the CPU represents the on-board compute unit that interfaces with the motor controller (MC), and the on-board sensors (Sensing). The external global positioning system (Vicon) interfaces with an external machine via TCP connection that forwards measurements to the race car via a wireless network.}
+    \label{fig:hardware_interface_overview}
+\end{figure}
+
+\section{Compute Power}
+\label{sec:compute_power}
+To enable on-board execution of learning-based control and state estimation algorithms, the hardware platform integrates an \textit{UP Squared} single-board computer (Model: UP-APLC2-A10-0432) as its central computing unit. This board was selected for its balance of size, weight, and computational capacity, featuring a dual-core Intel Celeron N6210 processor, \qty{4}{\giga\byte} of \acrfull{ram}, and \qty{32}{\giga\byte} of storage. These specifications provide sufficient resources for running estimation, and control tasks in real-time.
+
+Furthermore, the \textit{UP Squared} offers an extensive array of input-output (I/O) interfaces, enabling seamless integration with the motor controller and the sensor module. Its built-in wireless connectivity facilitates the incorporation of additional external sensors and supports efficient remote development and monitoring. Weighing only \qty{210.5}{\gram} and powered directly by the on-board battery, the compute unit integrates smoothly into the platform without significantly affecting the vehicle's overall inertia. This integration ensures that the system remains responsive and capable of handling the dynamic demands of aerobatic maneuvers, while enabling the on-board control of the system.
+
+\section{Actuation Interface}
+\label{sec:actuation_interface}
+The system incorporates two primary actuation interfaces: a brushless \acrshort{dc} motor responsible for applying throttle to the drivetrain and all four wheels, and a servo motor dedicated to steering the front wheels to specific angles. To enable autonomous actuation, both motors interface with the central compute unit through a \acrshort{vesc} (MKVI) motor controller, connected via USB. Acting as middleware, the \acrshort{vesc} allows the compute unit to transmit high-level actuation commands, which the controller translates into precise motor operations, providing an intuitive and efficient interface for autonomous control.
+
+Specifically, the system accepts two control inputs $n_u=2$, such that the system's input is defined as 
+\begin{align}
+    \mathbf{u}_k = \begin{bmatrix} u_{\text{duty}} \\ u_{\text{steer}} \end{bmatrix}_k \in [-1, 1]^2 \subseteq \mathbb{R}^2,
+\end{align}
+where $u_{\text{duty}}$ denotes the commanded duty cycle of the \acrshort{dc} motor, allowing for responsive control of the motor speed. Furthermore, $u_{\text{steer}}$ represents the desired steering input to the steering servo. A duty cycle of $-1.0$ corresponds to maximum reverse throttle, while $+1.0$ represents maximum forward throttle. Similarly, steering commands of $-1.0$ and $+1.0$ correspond to maximum left and right steering angles, respectively.
+
+During the implementation of the actuation system, two major issues were identified: motor cogging and steering dead time.
+
+\paragraph{Motor Cogging}
+At low rotational speeds, the brushless \acrshort{dc} motor exhibited significant jerk, which we attributed to high cogging torque and the limitations of the sensorless field-oriented control algorithm in accurately estimating the rotor position. To enhance motor control at these low speeds, an AS5047D motor encoder was integrated to provide precise rotor position measurements. This involved fabricating a custom encoder \acrfull{pcb} (Figure~\ref{fig:motor_encoder_pcb}), and housing to maintain a constant distance from the magnet attached to the motor's rotor shaft, as shown in Figure~\ref{fig:motor_encoder_cap}. The encoder was interfaced with the motor controller via a Serial Peripheral Interface (SPI), resulting in improved control performance and reduced jerk during low-speed operations.
+
+\begin{figure*}[tb]
+    \centering
+    \begin{subfigure}[t]{0.3\textwidth}
+        \centering
+        \includegraphics[height=1.05in]{figures/hardware/motor_encoder_pcb.png}
+        \caption{Motor encoder \acrshort{pcb}.}
+        \label{fig:motor_encoder_pcb}
+    \end{subfigure}%
+    ~ 
+    \begin{subfigure}[t]{0.3\textwidth}
+        \centering
+        \includegraphics[height=1.05in]{figures/hardware/motor_encoder_cap.png}
+        \caption{Motor encoder cap.}
+        \label{fig:motor_encoder_cap}
+    \end{subfigure}
+    ~
+    \begin{subfigure}[t]{0.3\textwidth}
+        \centering
+        \includegraphics[height=1.05in]{figures/hardware/motor_encoder.png}
+        \caption{Motor encoder mounted to the brushless \acrshort{dc} motor.}
+        \label{fig:mounted_motor_encoder}
+    \end{subfigure}
+    \caption[Illustration of the motor encoder.]{Overview of the integration steps of the motor encoder into the hardware platform.}
+    \label{fig:motor_encoder}
+\end{figure*}
+
+\paragraph{Steering Dead Time}
+The steering servo demonstrated a noticeable dead time, where steering commands were executed with a slight delay of approximately \qty{100}{\ms}. Despite efforts to mitigate this issue, a practical solution was not identified. Consequently, the dead time must be explicitly accounted for in the control formulation to ensure accurate and responsive steering performance.
+
+\section{Sensory Modalities}
+\label{sec:sensory_modalities}
+To enable accurate observations of the system, it is equipped with a reliable and robust sensing framework that integrates on-board proprioceptive sensing with exteroceptive global pose measurements. Specifically, we have designed and integrated the following components into the model race car system:
+
+\begin{enumerate}
+    \item \textbf{Wheel Encoders:} High-resolution encoders that measure the angular position of each wheel, providing essential data for odometry and slip estimation.
+    \item \textbf{Inertial Measurement Unit:} A sensor unit that captures the vehicle's angular rates and linear accelerations, facilitating real-time state estimation.
+    \item \textbf{Proprioceptive Sensor Processing:} A custom-designed \acrlong{pcb} that processes and publishes data from the wheel encoders and \acrshort{imu}, ensuring synchronized and high-frequency data acquisition at \qty{200}{\hertz}.
+    \item \textbf{Global Pose Measurement:} An external camera-based positioning system that delivers accurate global pose measurements of the vehicle within an inertial reference frame.
+\end{enumerate}
+The following sections provide detailed descriptions of each of these components.
+
+\subsection{Wheel Encoders}
+\label{sec:wheel_encoders}
+Considering the precision and compatibility with the hardware platform, we integrate the AS5304 high-resolution magnetic encoders into each wheel of the model racing car. Magnetic encoders detect the position of magnets attached to the wheel using Hall effect sensors, converting rotational motion into discrete tick counts.
+
+The AS5304 encoders offer a resolution of 160 ticks per pole pair. Paired with a 35-pole-pair disk, this configuration achieves an angular resolution of 5600 ticks per revolution, enabling precise wheel speed estimation. Additionally, the encoders are capable of operating at speeds up to \qty{8571}{\rpm}, translating to a maximum driving speed of \qty{176}{\kilo\meter\per\hour}. This exceeds the operational capabilities of our model racing car platform, ensuring that the encoders can handle all expected driving conditions without performance degradation.
+
+Integrating the encoders into the platform involves three key components:
+\begin{enumerate}
+    \item Encoder \acrshort{pcb}: A custom-designed \acrshort{pcb} houses the rotary encoders, providing the necessary interfaces for power supply and quadrature signal output, as illustrated in Figure~\ref{fig:wheel_encoder_pcb}.
+    \item Magnet Disk: Each wheel is equipped with a disk containing 35 pole pairs of magnets, which interact with the AS5304 encoders to generate precise tick counts.
+    \item Chassis Mount: The wheel encoders are securely attached to the chassis using custom-designed mounts, ensuring stable and precise measurement of wheel rotations. To withstand the significant loads encountered during vehicle landings from aerobatic maneuvers, the mounts are fabricated from printed stainless steel, thereby enhancing their mechanical robustness and durability, as shown in Figure~\ref{fig:wheel_encoder_mount}.
+\end{enumerate}
+
+\begin{figure*}[tb]
+    \centering
+    \begin{subfigure}[t]{0.42\textwidth}
+        \centering
+        \includegraphics[height=1.5in]{figures/hardware/wheel_encoder_pcb.png}
+        \caption{Wheel encoder \acrshort{pcb}.}
+        \label{fig:wheel_encoder_pcb}
+    \end{subfigure}%
+    ~ 
+    \begin{subfigure}[t]{0.42\textwidth}
+        \centering
+        \begin{tikzpicture}
+            \node[anchor=south west, inner sep=0] (image) at (0,0) {\includegraphics[height=1.5in]{figures/hardware/mounted_wheel_encoder.png}};
+            \begin{scope}[x={(image.south east)},y={(image.north west)}]
+                % Adjust (x,y) coordinates to position the arrows accurately
+                \draw[-{Stealth}, black, thick] (2.0, 0.78) node[above left] {AS5304} -- (0.5, 0.78);
+                \draw[-{Stealth}, black, thick] (2.0, 0.54) node[above left] {Chassis Mount} -- (0.5, 0.54);
+                \draw[-{Stealth}, black, thick] (2.0, 0.31) node[above left] {Axle} -- (0.5, 0.31);
+            \end{scope}
+        \end{tikzpicture}
+        \caption{Wheel encoder mounted to the vehicle's chassis.}
+        \label{fig:wheel_encoder_mount}
+    \end{subfigure}
+    \caption[Illustration of the wheel encoders.]{Overview of the integration steps of the wheel encoders into the hardware platform.}
+    \label{fig:wheel_encoder}
+\end{figure*}
+
+\subsection{Inertial Measurement Unit}
+\label{sec:imu}
+To accurately measure the vehicle's angular rates and linear accelerations, we integrated the \textit{Bosch BMI088} \acrshort{imu} into the platform. This \acrshort{imu} combines gyroscope and accelerometer sensors, providing comprehensive inertial measurements. Both the gyroscope and accelerometer feature a wide measurement range of \qty[number-unit-product={}]{\pm2000}{\degree\per\second} and \qty{\pm24}{g}, respectively, which exceed the vehicle's expected operational range. Additionally, the BMI088 supports measurement frequencies of up to \qty{2}{\kilo\hertz}, ensuring high-resolution data acquisition suitable for dynamic aerobatic maneuvers. The \acrshort{imu} is directly integrated into the proprioceptive sensor processing \acrshort{pcb}, as detailed in Section~\ref{sec:proprioceptive_sensor_processing}, and is rigidly mounted to the hardware platform to ensure stable and consistent measurements.
+
+\subsection{Proprioceptive Sensor Processing}
+\label{sec:proprioceptive_sensor_processing}
+To enhance the robustness of the on-board sensor suite, we offload all sensor processing tasks from the main compute unit to a dedicated microcontroller. This strict separation offers two primary benefits: it reduces the computational load on the main compute unit and enhances the robustness of the sensor suite by centralizing processing, enabling synchronized data acquisition and the publication of a unified data package at fixed intervals.
+
+To implement this, we designed a custom \acrshort{pcb} that integrates the \textit{Bosch BMI088} \acrshort{imu} and an STM32 microcontroller (Model: STM32G431CBT6). The \acrshort{pcb} also provides quadrature interfaces for the four wheel encoders and includes a serial interface to connect with the main compute unit via UART, as illustrated in Figure~\ref{fig:proprioceptive_sensor_processing}. This integration ensures robust and seamless communication between the sensors and the compute unit.
+
+\begin{figure*}[tb]
+    \centering
+    \includestandalone{figures/hardware/proprioceptive_sensor_processing}
+    \caption[On-board sensor processing \acrshort{pcb}.]{Overview of the custom designed on-board sensor processing \acrshort{pcb}.}
+    \label{fig:proprioceptive_sensor_processing}
+\end{figure*}
+
+The embedded software running on the STM32 microcontroller executes a processing and publishing loop at 200 Hz. The first phase handles data acquisition and processing, where measurements from the \acrshort{imu} are read and the wheel velocities are estimated using a standard steady-state Kalman filter \cite{optimal_filtering}. This filter updates a simple kinematic model with the measured wheel angles to estimate the wheels' velocities. The second phase is responsible for jointly merging the processed sensory data, into a fixed-size data package and transmitting it to the main compute unit via the serial interface.
+
+This dedicated sensor processing architecture ensures that the main compute unit receives reliable and synchronized sensory measurements. More specifically, it provides the following measurements to the central compute unit at a fixed frequency of 200 Hz:
+\begin{align}
+    \mathbf{y}_{\text{I}} &= \begin{bmatrix}
+        {^{I}\boldsymbol{\omega}_{I}} \\
+        {^{I}\mathbf{a}_{I}}
+    \end{bmatrix} \in \mathbb{R}^6,\\
+    \mathbf{y}_{\text{WE}} &= [\Omega_{\text{fl}}, \Omega_{\text{fr}}, \Omega_{\text{rl}}, \Omega_{\text{rr}}]^\top \in \mathbb{R}^4.
+\end{align}
+Here, $\mathbf{y}_{I}$ denotes the \acrshort{imu} measurements, which consist of the angular rate in the \acrshort{imu} reference frame ${^{I}\boldsymbol{\omega}_{I}}$, and the linear acceleration in the \acrshort{imu} refernce frame ${^{I}\mathbf{a}_{I}}$. Similarly, $\mathbf{y}_{\text{WE}}$ denotes the measured wheel speeds, where the components denote the front left, front right, rear left, and rear right wheel speed, respectively. 
+
+\subsection{Global Pose Measurement}
+\label{sec:global_pose_measurement}
+To complement the on-board proprioceptive sensors, we employ an external Vicon camera positioning system to accurately measure the vehicle's global pose. The Vicon system is a camera-based motion capture technology that estimates the position of spherical markers by integrating images from multiple cameras. By rigidly attaching several markers to a body, the system defines a body-fixed reference frame relative to these markers, and reconstructs the position and orientation thereof within an inertial reference frame.
+
+We designed custom mounts for six spherical markers, as shown in Figure~\ref{fig:vicon_markers}. Careful placement of the markers ensures that at least four markers are visible to the system in all configurations, enabling pose tracking in all vehicle configurations. Furthermore, the placement of the markers facilitates easy alignment of the body-fixed reference frame's orientation with the vehicle's heading axis as illustrated in Figure~\ref{fig:vicon_frame}. The pose measurement is transmitted to the compute unit at a frequency of 100 Hz via the wireless network. Specifically, the measurement is represented by
+\begin{align}
+    \mathbf{y}_{C} = \begin{bmatrix} {^{W}\mathbf{p}_{C}} \\ {^{W}\mathbf{q}_{C}} \end{bmatrix} \in \mathbb{R}^3 \times \mathcal{S}^3,
+\end{align}
+where ${^{W}\mathbf{p}_{C}} \in \mathbb{R}^3$ denotes the position of the reference frame in the inertial world frame, and ${^{W}\mathbf{q}_{C}} \in \mathcal{S}^3$ represents the orientation of the reference frame, expressed as a unit quaternion.
+\newpage
+\begin{figure*}[h]
+    \centering
+    \begin{subfigure}[t]{0.42\textwidth}
+        \centering
+        \includegraphics[height=2.5in]{figures/hardware/vicon_markers.png}
+        \caption{Custom Vicon mounts.}
+        \label{fig:vicon_markers}
+    \end{subfigure}%
+    ~ 
+    \begin{subfigure}[t]{0.42\textwidth}
+        \centering
+        \includestandalone{figures/hardware/vicon_frame}
+        \caption{Illustration of the Vicon reference frame.}
+        \label{fig:vicon_frame}
+    \end{subfigure}
+    \caption[Illustration of the Vicon markers.]{Overview of the Vicon markers and the Vicon reference frame $\{C\}$.}
+    \label{fig:vicon_setup}
+\end{figure*}
+
+
+%%%%% Emacs-related stuff
+%%% Local Variables: 
+%%% mode: latex
+%%% TeX-master: "../../main"
+%%% End: 

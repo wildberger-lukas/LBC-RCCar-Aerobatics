@@ -1,0 +1,184 @@
+\chapter{Preliminaries}
+\label{sec:preliminaries}
+This chapter provides an overview of the key concepts that form the foundation of this thesis. We begin by introducing the general problem of learning-based control in Section~\ref{sec:lbc}. To address the need for a dynamical system model, we then outline the key aspects of rigid body dynamics in Section~\ref{sec:rigid_body_dynamics}. With these foundational concepts established, we conclude by presenting the primary objectives of this thesis in Section~\ref{sec:problem_formulation}.
+
+
+\section{Learning-Based Control}
+\label{sec:lbc}
+Control engineering fundamentally revolves around the manipulation of dynamical systems to achieve desired behaviors. Dynamical Systems Theory provides the essential theoretical framework to describe (physical) systems, such as the model race car, mathematically. Thus, it serves as the mathematical foundation for control engineering. At its core, a dynamical system describes the evolution of the system's state across time. Generally, a system can be viewed in continuous time, where its evolution across time $t\in\mathbb{R}$ is governed by a set of differential equations, according to the following definition \cite{dynamical_systems_core}.
+
+\begin{definition}[Continous-Time Dynamical System]
+\label{def:continuous_time_dynamics}
+Let $t\in\mathbb{R}$ denote the current time. Then, a continuous-time dynamical system is specified by its current state  $\mathbf{x}(t)\in\mathcal{X}\subseteq\mathbb{R}^{n_x}$, input $\mathbf{u}(t)\in\mathcal{U}\subseteq\mathbb{R}^{n_u}$, and its Lipschitz-continuous dynamics function $\mathbf{f}: \mathcal{X}\times\mathcal{U}\rightarrow\mathbb{R}^{n_x}$, which describes the state's current rate of change:
+\begin{align}
+    \dot{\mathbf{x}}(t)=\mathbf{f}(\mathbf{x}(t), \mathbf{u}(t)).
+\end{align}
+\end{definition}
+
+Many physical systems naturally operate in continuous time, and mathematical modeling often results in a continuous-time system representation. However, since control systems are generally implemented on digital computers, a discrete-time representation is required. Specifically, a discrete-time dynamical system describes the system’s evolution at distinct time steps $k \in \mathbb{N}$, rather than over the continuous time variable $t \in \mathbb{R}$ \cite{nmpc_standard_text}.
+
+\begin{definition}[Discrete-Time Dynamical System]
+\label{def:discrete_time_dynamics}
+Let $k\in\mathbb{N}$ denote the current time step. Then, a discrete-time dynamical system is specified by its state $\mathbf{x}_k\in\mathcal{X}\subseteq\mathbb{R}^{n_x}$ and input $\mathbf{u}_k\in\mathcal{U}\subseteq\mathbb{R}^{n_u}$ at time step $k$, and its transition dynamics function $\mathbf{f}: \mathcal{X}\times\mathcal{U}\rightarrow\mathcal{X}$, which describes the state's evolution to the next time step $k+1$:
+\begin{align}
+     \mathbf{x}_{k+1}=\mathbf{f}(\mathbf{x}_k, \mathbf{u}_k)
+\end{align}
+\end{definition}
+
+A discrete-time dynamical system can be approximated from its continuous-time counterpart through discretization. One commonly used method, balancing simplicity and accuracy, is the fourth-order explicit Runge-Kutta integration scheme, defined as follows \cite{hairer_ode_solving}.
+
+\begin{definition}[Fourth Order Explicit Runge-Kutta]
+\label{def:runge_kutta}
+Consider the continuous-time dynamical system
+\begin{align}
+\dot{\mathbf{x}}(t)=\mathbf{f}(\mathbf{x}(t), \mathbf{u}(t)). \nonumber
+\end{align}
+The explicit Runge-Kutta method of fourth order approximates the state evolution from state $\mathbf{x}_k$ and input $\mathbf{u}_k$ at time step $k$ to the state $\mathbf{x}_{k+1}$ at the next time step $k+1$ as
+\begin{align}
+    \mathbf{k}_1 &= \mathbf{f}(\mathbf{x}_k, \mathbf{u}_k) \nonumber \\
+    \mathbf{k}_2 &= \mathbf{f}\left(\mathbf{x}_k + \frac{\Delta t}{2}\mathbf{k}_1, \mathbf{u}\left(t_k + \frac{\Delta t}{2}\right)\right) \nonumber \\
+    \mathbf{k}_3 &= \mathbf{f}\left(\mathbf{x}_k + \frac{\Delta t}{2}\mathbf{k}_2, \mathbf{u}\left(t_k + \frac{\Delta t}{2}\right)\right) \nonumber \\
+    \mathbf{k}_4 &= \mathbf{f}(\mathbf{x}_k + \Delta t\mathbf{k}_3, \mathbf{u}(t_k + \Delta t) \nonumber \\
+    \mathbf{x}_{k+1} &= \mathbf{x}_k + \frac{\Delta t}{6}(\mathbf{k}_1 + 2\mathbf{k}_2 + 2\mathbf{k}_3 + \mathbf{k}_4),
+\end{align}
+where $\Delta t=t_{k+1}-t_k$ is the discretization time step, and $t_k$ corresponds to the time at time step $k$.
+\end{definition}
+
+The primary objective in controlling dynamical systems is to determine the control inputs $\mathbf{u}_k$ that will guide the system toward a desired behavior. To this end, feedback control is often employed, where the inputs $\mathbf{u}_k$ are adjusted based on observations of the current system to minimize deviations from the target behavior. When these observations include the full system state $\mathbf{x}_k$, this approach is referred to as state feedback control \cite{control_systems_engineering}. Formally, we define state feedback control as follows.
+
+\begin{definition}[State Feedback Control]
+\label{def:feedback_control}
+Let $\mathbf{x}_k$ denote the current state of a dynamical system at time step $k$. Then, a state feedback control law is defined as the map $\mathbf{K}: \mathcal{X}\rightarrow\mathcal{U}$ that determines the input $\mathbf{u}_k$ according to
+\begin{align}
+    \mathbf{u}_k = \mathbf{K}(\mathbf{x}_k).
+\end{align}
+The concrete structure of $\mathbf{K}$ is implied by the chosen control architecture, and the desired system behavior.
+\end{definition}
+In practice, a state feedback control system typically contains five key elements as shown in Figure~\ref{fig:state_feedback_control_system} \cite{control_systems_engineering}:
+\begin{enumerate}
+    \item System: The actual continuous-time dynamical system that is controlled.
+    \item Actuators: A set of actuators that physically manipulate the dynamical system according to the time-discrete input $\mathbf{u}_k$.
+    \item Sensors: A set of sensors that observe a set of features $\hat{\mathbf{y}}_k$ of the system in discrete time.
+    \item State Estimator: An algorithm that generates an estimate $\hat{\mathbf{x}}_k$ of the system's true state $\mathbf{x}_k$, given the measured observations $\hat{\mathbf{y}}_k$.
+    \item Controller: A state feedback controller that calculates the input required to achieve the desired system behavior based on the current state estimate $\hat{\mathbf{x}}_k$.
+\end{enumerate}
+\begin{figure}[tb]
+    \centering
+    \input{figures/preliminaries/feedback_control_loop}
+    \caption[Diagram of a state feedback control system.]{Diagram of a state feedback control system. The controller operates in discrete time, calculating the control input $\mathbf{u}_k$ based on the reference trajectory $\mathbf{x}_{ref}$ and the estimated state $\hat{\mathbf{x}}_k$. The actuators convert $\mathbf{u}_k$ into a continuous input for the system, which generates the continuous output $\mathbf{y}(t)$. Sensors provide discrete measurements $\hat{\mathbf{y}}_k$ of the system output, which the estimator uses to update $\hat{\mathbf{x}}_k$, thus closing the feedback loop.}
+    \label{fig:state_feedback_control_system}
+\end{figure}
+Unlike traditional state feedback control, which bases control inputs $\mathbf{u}_k$ solely on the current state, \acrfull{mpc} takes a forward-looking approach by predicting future system states. Specifically, \acrshort{mpc} is a form of feedback control that optimizes system behavior over a specified horizon while ensuring compliance with constraints. Using an internal model of the dynamical system, \acrshort{mpc} forecasts the system's evolution over $N \in \mathbb{N}$ time steps and computes an optimal sequence of control inputs that minimize a given cost function. This optimization is performed in an open-loop, receding horizon fashion: only the first control input is applied to the system, after which the state is re-evaluated and the control sequence is re-optimized. By re-optimizing as new states are observed, \acrshort{mpc} effectively introduces feedback \cite{mpc_standard_text}.
+
+More formally, given a model of a non-linear, discrete-time system of the form
+\begin{align}
+    \mathbf{x}_{k+1} = \mathbf{f}(\mathbf{x}_k, \mathbf{u}_k), \nonumber
+\end{align}
+\acrshort{mpc} aims to solve the following general optimization problem at every time step $k$ \cite{nmpc_standard_text}:
+\begin{alignat}{3}
+    &\!\min_{\mathbf{U}}        &\qquad& J(\mathbf{x}_0, \mathbf{U}) = V_f(\mathbf{x}_N) + \sum_{k=0}^{N-1} l(\mathbf{x}_k, \mathbf{u}_k) & \label{eq:mpc_formulation} \\
+    &\text{subject to} &      & \mathbf{x}_{k+1}=\mathbf{f}(\mathbf{x}_k,\mathbf{u}_k) &\quad \forall k\in\mathbb{I}_{[0,N-1]}, \nonumber\\
+    &                  &      & \mathbf{x}_k \in \mathcal{X} &\quad \forall k\in\mathbb{I}_{[0,N]}, \nonumber \\
+    &                  &      & \mathbf{u}_k \in \mathcal{U} &\quad \forall k\in\mathbb{I}_{[0,N-1]}. \nonumber
+\end{alignat}
+Here, $\mathbf{U}=[\mathbf{u}^{\top}_0,\dots,\mathbf{u}^{\top}_{N-1}]^{\top}$ denotes the sequence of control inputs, $\mathbf{x}_0$ is the observed initial system state, $l(\mathbf{x}_k,\mathbf{u}_k)$ is the stage cost at time step $k$, $V_f(\mathbf{x}_N)$ is the terminal state cost, and $N$ denotes the control horizon. Referring to Definition~\ref{def:feedback_control}, the control law $\mathbf{K}(\mathbf{x}_k)$ is implicitly defined by the solution to the optimization problem.
+
+In solving this optimization problem, \acrlong{mpc} relies on an accurate internal model of the system's true dynamics, $\mathbf{f}(\mathbf{x}_k, \mathbf{u}_k)$. However, while physics-based models offer strong generalization across varied conditions, they often simplify complex dynamics, missing certain unmodeled effects that affect performance. To address this limitation, learning-based \acrshort{mpc} \cite{learning_based_control_review} enhances standard \acrshort{mpc} by improving the accuracy of $\mathbf{f}(\mathbf{x}_k, \mathbf{u}_k)$ using data-driven methods, thus learning the true system dynamics from data.
+
+Among the various learning-based methods, one common strategy is to complement a nominal, physics-based model with a residual model to capture the modeling errors from data. This hybrid approach balances the robustness of traditional models with the adaptability of data-driven approaches, achieving both generalization and accuracy \cite{learning_based_control_review}. We formalize this hybrid dynamical model as follows:
+
+\begin{definition}[Hybrid Dynamical System Model]
+\label{def:hybrid_dynamical_system}
+Consider the true discrete-time dynamical system
+\begin{align}
+    \mathbf{x}_{k+1} = \mathbf{f}_t(\mathbf{x}_k,\mathbf{u}_k). \nonumber
+\end{align}
+We define a hybrid dynamical system model $\mathbf{f}(\mathbf{x}_k,\mathbf{u}_k)$ as
+\begin{align}
+    \mathbf{f}(\mathbf{x}_k,\mathbf{u}_k) = \mathbf{f}_n(\mathbf{x}_k,\mathbf{u}_k) + \mathbf{f}_l(\mathbf{x}_k,\mathbf{u}_k),
+\end{align}
+where $\mathbf{f}_n(\mathbf{x}_k,\mathbf{u}_k)$, and $\mathbf{f}_l(\mathbf{x}_k,\mathbf{u}_k)$ represent the nominal dynamics model, and learned residual dynamics model. Under perfect conditions $\mathbf{f}(\mathbf{x}_k,\mathbf{u}_k)=\mathbf{f}_t(\mathbf{x}_k,\mathbf{u}_k)$ should be satisfied.  
+\end{definition}
+
+\section{Rigid Body Dynamics}
+\label{sec:rigid_body_dynamics}
+Modeling physical systems often relies on assumptions that simplify their complex dynamics. One such assumption is treating objects as rigid bodies, meaning that they do not deform under applied forces. This approach is widely used in mechanical system modeling, as it allows to represent the object’s motion only in terms of its center of mass, concentrating its mass and inertia.
+
+The motion of a rigid body can be fully described by its position and orientation in an inertial frame, along with its velocity, resulting in the following state representation \cite{rigid_body_dynamics}:
+\begin{align}
+    \mathbf{x}(t) = [\mathbf{p}^{\top}(t), \mathbf{q}^{\top}(t), \mathbf{v}^{\top}(t), \boldsymbol{\omega}^{\top}(t)]^{\top}.
+\end{align}
+Here, $\mathbf{p}(t)$ and $\mathbf{q}(t)$ represent the position and orientation of the body in a fixed inertial frame, while $\mathbf{v}(t)$ and $\boldsymbol{\omega}(t)$ denote the translational and angular velocities in a body-fixed reference frame centered at the body’s center of mass.
+
+The state evolution of a rigid body over time is governed by its equations of motion, which can be separated into kinematic and dynamic components. The kinematic equations update the body’s position and orientation, while the dynamic equations govern how the translational and rotational velocities change. Together, these form the following continuous-time dynamical system: 
+\begin{align}
+    \dot{\mathbf{x}}(t) = \mathbf{f}(\mathbf{x}(t), \mathbf{u}(t)) =
+    \begin{bmatrix}
+        \mathbf{f}_p(\mathbf{x}(t)) \\
+        \mathbf{f}_q(\mathbf{x}(t)) \\
+        \mathbf{f}_v(\mathbf{x}(t), \mathbf{u}(t)) \\
+        \mathbf{f}_\omega(\mathbf{x}(t), \mathbf{u}(t))
+    \end{bmatrix},
+\end{align}
+where $\mathbf{f}_p(\mathbf{x}(t))$ and $\mathbf{f}_q(\mathbf{x}(t))$ describe the kinematic equations for the body's position and orientation. The specific form of these kinematic relationships depends on the chosen orientation representation, which will be discussed in Section~\ref{sec:orientation_representation}. The translational and rotational dynamics, however, follow the well-established Newton-Euler equations, which describe how external forces and torques affect the body's velocity \cite{rigid_body_dynamics}:
+\begin{align}
+    \mathbf{f}_v(\mathbf{x}(t), \mathbf{u}(t)) &= \dot{\mathbf{v}}(t) = \frac{1}{m}(\mathbf{F}(\mathbf{x}(t),\mathbf{u}(t)) - m\boldsymbol{\omega}(t)\times\mathbf{v}(t)), \label{eq:newton_eq} \\
+    \mathbf{f}_\omega(\mathbf{x}(t), \mathbf{u}(t)) &= \dot{\boldsymbol{\omega}}(t) = \mathbf{I}^{-1}(\mathbf{T}(\mathbf{x}(t),\mathbf{u}(t)) - \boldsymbol{\omega}(t)\times(\mathbf{I}\boldsymbol{\omega}(t))). \label{eq:euler_eq}
+\end{align}
+Here $m$ represents the body's mass, and $\mathbf{I}$ denotes the inertia tensor in the body-fixed reference frame. The terms $\mathbf{F}(\mathbf{x}(t),\mathbf{u}(t))$ and $\mathbf{T}(\mathbf{x}(t),\mathbf{u}(t))$ represent the external forces and torques acting on the body expressed in the body-fixed reference frame.
+
+\subsection{Orientation Representation}
+\label{sec:orientation_representation}
+The orientation of a rigid body in space is characterized by three degrees of freedom. A common approach to representing this orientation is with Euler angles, which define orientation using three successive rotations around orthogonal axes. However, Euler angles suffer from singularities, particularly when the body rotates through a wide range, which can lead to computational instability. The full rotation matrix offers a singularity-free representation, but it requires nine parameters, introducing redundancy \cite{quaternion_representation}.
+
+Unit quaternions provide a compact and singularity-free alternative, representing orientation with only four parameters. A unit quaternion $\mathbf{q} = [q_w, q_x, q_y, q_z]^\top \in \mathcal{S}^3\subseteq\mathbb{R}^4$ lies on the unit sphere $\mathcal{S}^3$. The scalar part $q_w$ and vector part $\mathbf{q}_v=[q_x, q_y, q_z]^\top$ together form a unit norm quaternion $\Vert\mathbf{q}\Vert = 1$, ensuring that only rotations (without scaling) are represented \cite{quaternion_representation}.
+
+\paragraph{Quaternion Operations} 
+For a unit quaternion $\mathbf{q}$, the inverse quaternion $\mathbf{q}^{-1}$ describes the rotation that exactly undoes the rotation represented by $\mathbf{q}$. This inverse rotation is given by the conjugate of $\mathbf{q}$, defined as: $\mathbf{q}^{-1} = \mathbf{q}^{\ast} = [q_w, -\mathbf{q}_v^{\top}]^\top$.
+
+To combine two successive rotations represented by the unit quaternions $\mathbf{q}_1$ and $\mathbf{q}_2$, quaternion multiplication is used. The resulting orientation from first applying the rotation $\mathbf{q}_2$, followed by the rotation $\mathbf{q}_1$, is given by the product $\mathbf{q}_1 \otimes \mathbf{q}_2$, where the symbol $\otimes$ denotes quaternion multiplication. This combined rotation is expressed as:
+\begin{align}
+\mathbf{q}_1 \otimes \mathbf{q}_2 = \begin{bmatrix}
+q_{w1}q_{w2}-\mathbf{q}_{v1}^\top\mathbf{q}_{v2}\\
+q_{w1}\mathbf{q}_{v2} + q_{w2}\mathbf{q}_{v1} - \mathbf{q}_{v1}\times\mathbf{q}_{v2} 
+\end{bmatrix}. \nonumber
+\end{align}
+
+Let $\mathbf{q}$ be a unit quaternion representing the orientation of the body frame relative to another reference frame. To rotate a vector $\mathbf{v} \in \mathbb{R}^3$ from the body frame to this reference frame, represent $\mathbf{v}$ as a pure quaternion $\mathbf{v}_q = [0, v_x, v_y, v_z]^\top$. The rotated vector $\mathbf{v}'$ is then given by the vector part of
+\begin{align}
+    \mathbf{v}' = \mathbf{q} \otimes \mathbf{v}_q \otimes \mathbf{q}^{\ast}.
+\end{align}
+For notational conciseness, we denote $\mathbf{v}'$ as the rotated vector itself, considering only the vector part of the result \cite{quaternion_representation}.
+
+\paragraph{Quaternion Kinematics}
+Having established the core unit quaternion operations, we now represent the kinematic equations of a rigid body’s motion. The position and orientation evolution in quaternion form are given by: 
+\begin{align} 
+    \mathbf{f}_p(\mathbf{x}(t)) &= \dot{\mathbf{p}}(t) = \mathbf{q}(t) \otimes \mathbf{v}(t) \otimes \mathbf{q}^{\ast}(t), \label{eq:pos_kinematic} \\
+    \mathbf{f}_q(\mathbf{x}(t)) &= \dot{\mathbf{q}}(t) = \frac{1}{2} \mathbf{q}(t) \otimes \boldsymbol{\omega}(t). \label{eq:quat_kinematic} 
+\end{align}
+When discretizing the quaternion kinematic equation using the fourth order Runge-Kutta method (cf. Definition~\ref{def:runge_kutta}), we must account for the fact that $\mathcal{S}^3$ is not closed under addition. Thus, summing two unit quaternions does generally not preserve the unit norm. A common solution is to re-normalize the quaternion after each discretization step, ensuring a valid unit quaternion representing rotation \cite{quaternion_integration}.
+
+\section{Problem Formulation}
+\label{sec:problem_formulation}
+Building upon the established background of learning-based control, we now outline the key requirements necessary to achieve the overarching goal of enabling a model racing car to autonomously perform aerobatic maneuvers. Addressing these requirements forms the core objectives of this thesis, with a focus on ground driving as a foundational step toward more complex maneuvers in the future. The global goal can be broken down into three distinct sub-problems overviewed in Figure~\ref{fig:overall_objective}: firstly, the development of a reliable hardware research platform; secondly, the precise modeling of the system through a hybrid dynamical system model; and lastly, the integration into a learning-based control framework. Below, we describe each objective and how it is addressed in detail.
+
+\begin{enumerate}
+    \item \textbf{Hardware Platform Development:} A robust hardware platform is essential for implementing and testing learning-based control methods. It must offer sufficient computational capabilities, precise actuation, and comprehensive sensing to interact effectively with the environment. To meet this requirement, we augment a base model racing car by integrating an advanced computational unit, high-precision actuators, and a suite of sensors. Thereby, we transform the vehicle into a reliable research platform capable of autonomous control, thus enabling learning-based aerobatic control.
+    \item \textbf{Dynamics Modeling:} Accurate dynamics modeling is critical for predicting vehicle behavior and designing reliable predictive control strategies. We aim to develop an accurate dynamics model for ground driving by combining a physics-based rigid body model with a data-driven residual \acrfull{gpr} model to learn unmodeled effects. This hybrid model will improve prediction accuracy and enhance control performance.
+    \item \textbf{Control Framework:} An effective control framework is necessary to execute autonomous maneuvers reliably. To fulfill this requirement, we design a hierarchical control strategy comprising offline trajectory optimization and online trajectory tracking. This approach enables the vehicle to navigate ground driving scenarios efficiently while laying the groundwork for future extension to aerobatic maneuvers.
+\end{enumerate}
+By addressing these requirements and evaluating the developed hardware platform on a ground driving task, we pave the way to exploring more complex aerobatic control problems in the future.
+
+\begin{figure}[H]
+    \centering
+    \includestandalone{figures/preliminaries/objectives_overview}
+    \caption[Overview of the overall objective.]{Overview of the key requirements for learning-based aerobatic control.}
+    \label{fig:overall_objective}
+\end{figure}
+
+
+%%%%% Emacs-related stuff
+%%% Local Variables: 
+%%% mode: latex
+%%% TeX-master: "../../main"
+%%% End: 

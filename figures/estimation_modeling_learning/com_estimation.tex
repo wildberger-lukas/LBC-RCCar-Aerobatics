@@ -1,0 +1,66 @@
+\def\myscale{0.7}
+\pgfmathsetmacro{\imagescale}{\myscale*0.2}
+
+\begin{tikzpicture}[scale=\myscale, >=Stealth]
+
+    % Define styles for the axes
+    \tikzstyle{axes}=[->, very thick]
+    \tikzstyle{frame label}=[font=\small]
+    
+    % Define positions of frames
+    \coordinate (W) at (-7,-1.5);
+    
+    % World Frame {W}
+    \draw[axes, color=red] (W) -- ++(1,0) node[color=red, above]{$X_W$};
+    \draw[axes, color=green!70!black] (W) -- ++(0.707,0.707) node[color=green!70!black, right]{$Y_W$};
+    \draw[axes, color=blue] (W) -- ++(0,1) node[color=blue, below left]{$Z_W$};
+    \node[frame label] at (W) [below right] {$\{W\}$};
+    
+    \begin{scope}[rotate=-20]
+        \coordinate (R) at (0,0);
+        \coordinate (C) at ($(R)+(-2.2,1.8)$);
+        \coordinate (V) at ($(R)+(-0.8,0.2)$);
+        % Vehicle Image on Background Layer
+        \begin{scope}
+          % Include the vehicle image
+          \node at (R) [opacity=0.2, rotate=-21] {\includegraphics[scale=\imagescale]{figures/estimation_modeling_learning/car_projection.png}};
+        \end{scope}
+        % Camera Frame {C}
+        \draw[axes, color=red] (C) -- ++(1,0);
+        \draw[axes, color=green!70!black] (C) -- ++(0.707,0.707);
+        \draw[axes, color=blue] (C) -- ++(0,1);
+        \node[frame label] at (C) [left] {$\{C\}$};
+        
+        % Vehicle Frame {V}
+        \draw[axes, color=red] (V) -- ++(1,0);
+        \draw[axes, color=green!70!black] (V) -- ++(0.707,0.707);
+        \draw[axes, color=blue] (V) -- ++(0,1);
+        \node[frame label] at (V) [below] {$\{V\}$};
+    
+            % Center of Mass Symbol at Frame {V}
+        \begin{scope}[opacity=0.5]
+          % Draw the circle
+          \draw[thick] (V) circle (0.2);
+          
+          % Fill two opposing quarters
+          \fill[black] (V) -- ++(0.2,0) arc[start angle=0, end angle=90, radius=0.2] -- cycle;
+          \fill[black] (V) -- ++(-0.2,0) arc[start angle=180, end angle=270, radius=0.2] -- cycle;
+        \end{scope}
+        
+    \end{scope}
+    
+    \coordinate (M2) at ($(V)+(0.0,4.0)$);
+    \coordinate (M1) at ($(M2)+(0.0,2.0)$);
+    
+    \draw[black,fill=black] (M1) circle (0.5ex) node [right] {M1};
+    \draw[black,fill=black] (M2) circle (0.5ex) node [right] {M2};
+    \draw[black, thick] (M1) -- ($(M2) + (0,-2.2)$);
+    
+    
+    % Transformations (if needed)
+    \draw[->, dashed] (W) -- (C) node at ($(W)+(3.5,2.5)$) {$^W\mathbf{p}_C, ^W\mathbf{q}_C$};
+    \draw[->, dashed] (W) -- (M1) node at ($(M1)+(-0.8,-0.3)$) {$^W\mathbf{p}_{M1}$};
+    \draw[->, dashed] (W) -- (M2) node at ($(M2)+(-0.8,-0.3)$) {$^W\mathbf{p}_{M2}$};
+    \draw[->, dashed] (C) -- (V) node at ($(R)+(-1.4,1.4)$) {$^C\mathbf{p}_V$};
+    
+\end{tikzpicture}

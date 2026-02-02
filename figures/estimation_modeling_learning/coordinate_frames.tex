@@ -1,0 +1,62 @@
+\def\myscale{0.8}
+\pgfmathsetmacro{\imagescale}{\myscale*0.2}
+
+\begin{tikzpicture}[scale=\myscale, >=Stealth]
+
+    % Define styles for the axes
+    \tikzstyle{axes}=[->, very thick]
+    \tikzstyle{frame label}=[font=\small]
+    
+    % Define positions of frames
+    \coordinate (W) at (-7,-3);
+    \coordinate (R) at (0,0);
+    \coordinate (C) at ($(R)+(-2.2,1.8)$);
+    \coordinate (V) at ($(R)+(-0.8,0.2)$);
+    \coordinate (I) at ($(V)+(3.0,0.5)$);
+    
+    % Vehicle Image on Background Layer
+    \begin{scope}
+      % Include the vehicle image
+      \node at (R) [opacity=0.2, rotate=-1] {\includegraphics[scale=\imagescale]{figures/estimation_modeling_learning/car_projection.png}};
+    \end{scope}
+    
+    % World Frame {W}
+    \draw[axes, color=red] (W) -- ++(1,0) node[color=red, above]{$X_W$};
+    \draw[axes, color=green!70!black] (W) -- ++(0.707,0.707) node[color=green!70!black, right]{$Y_W$};
+    \draw[axes, color=blue] (W) -- ++(0,1) node[color=blue, below left]{$Z_W$};
+    \node[frame label] at (W) [below right] {$\{W\}$};
+    
+    % Camera Frame {C}
+    \draw[axes, color=red] (C) -- ++(1,0);
+    \draw[axes, color=green!70!black] (C) -- ++(0.707,0.707);
+    \draw[axes, color=blue] (C) -- ++(0,1);
+    \node[frame label] at (C) [above left] {$\{C\}$};
+    
+    % Vehicle Frame {V}
+    \draw[axes, color=red] (V) -- ++(1,0);
+    \draw[axes, color=green!70!black] (V) -- ++(0.707,0.707);
+    \draw[axes, color=blue] (V) -- ++(0,1);
+    \node[frame label] at (V) [below right] {$\{V\}$};
+    
+    % Center of Mass Symbol at Frame {V}
+    \begin{scope}[opacity=0.5]
+      % Draw the circle
+      \draw[thick] (V) circle (0.2);
+      
+      % Fill two opposing quarters
+      \fill[black] (V) -- ++(0.2,0) arc[start angle=0, end angle=90, radius=0.2] -- cycle;
+      \fill[black] (V) -- ++(-0.2,0) arc[start angle=180, end angle=270, radius=0.2] -- cycle;
+    \end{scope}
+    
+    % IMU Frame {I}
+    \draw[axes, color=red] (I) -- ++(-0.5,-0.5);
+    \draw[axes, color=green!70!black] (I) -- ++(1,0);
+    \draw[axes, color=blue] (I) -- ++(0,1);
+    \node[frame label] at (I) [above left] {$\{I\}$};
+    
+    % Transformations (if needed)
+    \draw[->, dashed] (W) -- (C) node[midway, above left] {$^W\mathbf{q}_C, ^W\mathbf{p}_C$};
+    \draw[->, dashed] (C) -- (V) node at ($(R)+(-1.9,0.5)$) {$^C\mathbf{q}_V, ^C\mathbf{p}_V$};
+    \draw[->, dashed] (I) -- (V) node at ($(I)+(-1.5,0.1)$)    {$^I\mathbf{q}_V, ^I\mathbf{p}_V$};
+
+\end{tikzpicture}

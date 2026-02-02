@@ -1,0 +1,84 @@
+\def\myscale{1.0}
+\pgfmathsetmacro{\imagescale}{\myscale*0.1}
+
+\begin{tikzpicture}[scale=\myscale, >=Stealth]
+
+    % Define styles for the axes
+    \tikzstyle{axes}=[->, very thick]
+    \tikzstyle{frame label}=[font=\small]
+    
+    % Define World Frame
+    \coordinate (W) at (-5.0,-2.0);
+    \draw[axes, color=red] ($(W) + (0.1,0)$) -- ++(1,0) node[color=red, above]{$X_W$};
+    \draw[axes, color=green!70!black] ($(W) + (0,0.1)$) -- ++(0,1) node[color=green!70!black, right]{$Y_W$};
+    \draw[thick, color=blue] (W) circle (0.1);
+    \filldraw[color=blue] (W) circle (0.05);    
+    \node[frame label] at (W) [below right] {$\{W\}$};
+    
+    \begin{scope}[rotate=115]
+        \coordinate (R) at (0,0);
+        \coordinate (V) at ($(R) + (0,0.3)$);
+        % Vehicle Image on Background Layer
+        \begin{scope}
+          % Include the vehicle image
+          \node at (R) [opacity=0.2, rotate=115] {\includegraphics[scale=\imagescale]{figures/control/car_projection_top.png}};
+        \end{scope}
+        
+        % Vehicle Frame {V}
+        \node[frame label] at (V) [below] {${^W\mathbf{p}_V}$};
+    
+        % Center of Mass Symbol at Frame {V}
+        \begin{scope}[opacity=0.5]
+          % Draw the circle
+          \draw[thick] (V) circle (0.2);
+          
+          % Fill two opposing quarters
+          \fill[black] (V) -- ++(0.2,0) arc[start angle=0, end angle=90, radius=0.2] -- cycle;
+          \fill[black] (V) -- ++(-0.2,0) arc[start angle=180, end angle=270, radius=0.2] -- cycle;
+        \end{scope}
+
+        % Adding a curved path in the background with three points on a circle of specified radius
+        \pgfmathsetmacro{\radius}{5}
+        \pgfmathsetmacro{\angpone}{40.0}
+        \pgfmathsetmacro{\angptwo}{0.0}
+        \pgfmathsetmacro{\angpthree}{-40.0}
+        \pgfmathsetmacro{\angpfour}{30.0}
+        \coordinate (C) at ($(V) + (2.0+\radius, 0.0)$);
+        \coordinate (P1) at ($(C) - ({\radius * cos(\angpone)}, {\radius * sin(\angpone)})$);
+        \coordinate (P2) at ($(C) - ({\radius * cos(\angptwo)}, {\radius * sin(\angptwo)})$);
+        \coordinate (P3) at ($(C) - ({\radius * cos(\angpthree)}, {\radius * sin(\angpthree)})$);
+        \coordinate (P4) at ($(C) - ({\radius * cos(\angpfour)}, {\radius * sin(\angpfour)})$);
+        
+        \draw[thick, color=orange, opacity=0.5] plot [smooth, tension=1] coordinates {(P1) (P2) (P3)};
+        
+        % Draw two circles on the curved path
+        \filldraw[color=purple] (P2) circle (0.1);
+        \node at ($(P2) + (1.0,0)$) {${^W\mathbf{p}^d_V(s^\ast)}$};
+        \filldraw[color=purple] (P4) circle (0.1);
+        \node at ($(P4) + (1.0,0)$) {${^W\mathbf{p}^d_V(s_k)}$};
+
+        % Draw tangent to the circle at point P4, extended in both directions
+        \pgfmathsetmacro{\tangentAngle}{\angpfour + 90}
+        \draw[color=black, thick, dashed] (P4) -- ++({2.0 * cos(\tangentAngle)}, {2.0* sin(\tangentAngle)});
+        \draw[color=black, thick, dashed] (P4) -- ++({-1.0 * cos(\tangentAngle)}, {-1.0 * sin(\tangentAngle)});
+        \coordinate (Anchor) at ($(P4) + ({2.0 * cos(\tangentAngle)}, {2.0 * sin(\tangentAngle)})$);
+        
+        % Draw parallel line through point V
+        %\draw[thick, color=blue, dashed] (V) -- ++({3 * cos(\tangentAngle)}, {3 * sin(\tangentAngle)});
+        \draw[color=black, dashed] (V) -- ++({-4.0 * cos(\tangentAngle)}, {-4.0 * sin(\tangentAngle)});
+
+        % Define intersection with parallel
+        \coordinate (I) at ($(P4) - ({1.06 * cos(\angpfour)}, {1.06 * sin(\angpfour)})$);
+        
+        % Draw arrow from P4 to intersection
+        \draw[<->, thick, color=red] (P4) -- (I) node[midway, anchor=south west] {$\epsilon^c(\mathbf{x}_k,s_k)$};
+        \draw[<->, thick, color=red] (V) -- (I) node[midway, anchor=west] {$\epsilon^l(\mathbf{x}_k,s_k)$};
+
+        % Draw error lines
+        \draw[dashed] (V) -- (P2);
+    \end{scope}
+
+    \draw[black] (Anchor) -- ++ (0.8,0);
+    \draw ($(Anchor)+(0.5,0)$) arc (0:55:0.5) node[midway, anchor=south west] {$\phi(s_k)$};
+    
+\end{tikzpicture}

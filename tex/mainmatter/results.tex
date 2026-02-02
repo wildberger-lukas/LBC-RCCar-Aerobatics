@@ -1,0 +1,206 @@
+\chapter{Results}
+\label{sec:results}
+In this chapter, we assess the performance of the learning-based control framework developed in Chapters~\ref{sec:estimation_modeling_learning} and \ref{sec:control}. We begin by evaluating the nominal and hybrid dynamics models in Section~\ref{sec:results_dynamics_model}. Next, we present the results of the optimized reference trajectories in Section~\ref{sec:results_trajectory_optimization}. Building on these findings, we validate the control performance in tracking the reference trajectories through simulations detailed in Section~\ref{sec:results_simulation} and tests conducted on the real hardware platform in Section~\ref{sec:results_real_hardware}.
+
+\section{Dynamics Modeling}
+\label{sec:results_dynamics_model}
+In this section, we evaluate the performance of the identified dynamic bicycle model (cf. Section~\ref{sec:dynamic_bicycle_model}) and the learned sparse \acrlong{gp} augmented hybrid model (cf. Section~\ref{sec:SGP_residual_model}). The evaluation comprises two main aspects: Firstly, we assess how accurately each model predicts the system’s state using the test dataset collected in Section~\ref{sec:data_generation}. Secondly, we evaluate the prediction time of each model to determine their suitability for real-time applications within a \acrlong{mppi} control framework. We recall that both models are discretized with a time step of $\Delta t = \qty{50}{\milli\second}$.
+
+\paragraph{Single-Step Prediction}
+The first experiment evaluates the ability of the nominal dynamic bicycle (DB) model and the augmented residual dynamics (DBGP) model to predict the system’s dynamical state one time step ahead. To this end, the sparse \acrshort{gpr} model uses the state and input at time step $k$ as inducing input to predict the system state at $k+1$.
+
+Table~\ref{tab:single_step_prediction} summarizes the \acrfull{mae} for both models. Both the nominal and hybrid models exhibit low prediction errors for the vehicle’s velocity states, indicating that the the system's primary dynamics are captured well. Notably, the hybrid DBGP model consistently reduces prediction errors by up to \qty{43}{\percent}, demonstrating its effectiveness in compensating for dynamics not captured by the nominal model.
+
+\begin{table}[tb]
+    \centering
+    \caption[Single-step prediction errors.]{Single-step \acrshort{mae} of the dynamical bicycle (DB) model and augmented sparse \acrshort{gp} residual model (DBGP).}
+    \begin{tabular}{>{\raggedright}p{2cm} 
+                    >{\centering\arraybackslash}p{3cm} 
+                    >{\centering\arraybackslash}p{3cm} 
+                    >{\centering\arraybackslash}p{3cm}}
+        \toprule
+        \textbf{Variable} & \textbf{DB} & \textbf{DBGP} & \textbf{Reduction [\si{\percent}]} \\
+        \midrule
+        $v_x$ [\si{\meter\per\second}]       & $0.01010 \pm 0.0105$ & $0.00867 \pm 0.0073$ & $\mathbf{14.2}$ \\
+        $v_y$ [\si{\meter\per\second}]       & $0.01791 \pm 0.0179$ & $0.01259 \pm 0.0107$ & $\mathbf{29.7}$ \\
+        $\omega_z$ [\si{\rad\per\second}]    & $0.11411 \pm 0.1055$ & $0.06481 \pm 0.0626$ & $\mathbf{43.2}$ \\
+        \bottomrule
+    \end{tabular}
+    \label{tab:single_step_prediction}
+\end{table}
+
+\paragraph{Multi-Step Prediction}
+The second experiment extends the analysis to multi-step predictions, evaluating the models' accuracy over sub-trajectories of $N = 30$ time steps (i.e. \qty{1.5}{\second}), which matches the control horizon. These sub-trajectories are extracted using a sliding window approach, advancing by five time steps. For the sparse \acrshort{gpr} model, inducing inputs are evenly distributed across each predicted sub-trajectory.
+
+Figure~\ref{fig:multi_step_prediction} presents the absolute error for both models over the prediction horizon. Similar to the single-step results, the hybrid DBGP model consistently outperforms the nominal DB model in predicting velocities across all time steps. However, the hybrid model exhibits increased uncertainty in predicting the angular rate $\omega_z$, indicating higher sensitivity to outliers or scenarios not well-represented in the limited \acrshort{gpr} training data. For the race car's kinematic states, the nominal DB model accurately predicts the vehicle’s pose over the entire prediction horizon. The hybrid DBGP model further reduces the prediction errors by approximately a factor of two. Specifically, the nominal model features an average position error of \qty{0.17}{\meter} at the end of the prediction horizon, while the DBGP model achieves an error of \qty{0.09}{\meter}. Similarly, the nominal model’s heading error averages \qty{11.5}{\degree}, which is reduced to \qty{6}{\degree} by the hybrid model.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/results/modeling/model_comparison.pdf}
+    \caption[Multi-step prediction errors.]{Multi-step absolute error of the dynamical bicycle (DB) model and augmented sparse \acrshort{gp} residual model (DBGP). Continuous lines represent the \acrshort{mae} across all predicted sub-trajectories, while error bars denote the standard deviation.}
+    \label{fig:multi_step_prediction}
+\end{figure}
+
+Overall, these results indicate that both models effectively capture the vehicle's true dynamics, with the hybrid DBGP model providing enhanced prediction accuracy by compensating the nominal model's unmodeled dynamics.
+
+\paragraph{Time Evaluation}
+Table~\ref{tab:model_times} compares the prediction times of the DB and DBGP models for multi-step predictions of $N=30$ time steps. The nominal DB model consistently performs predictions in under \qty{55}{\micro\second}, enabling the robust rollout of $R\approx1400$ trajectories within the \acrshort{mppi} controller operating at \qty{20}{\hertz}. When augmenting the nominal model with the residual \acrshort{gp} model, prediction time doubles. Furthermore, the results show that the \acrshort{gp} pre-computation, which is performed once every \acrshort{mppi} iteration, is consistently achieved in under \qty{40}{\micro\second}. Consequently, the hybrid DBGP model supports the rollout of $R\approx720$ trajectories within the \acrshort{mppi} framework, ensuring real-time performance albeit with a reduced number of trajectories compared to the nominal model.
+
+\begin{table}[tb]
+    \centering
+    \caption[Prediction times for the DB and DBGP models]{Prediction times for the DB and DBGP models in \si{\micro\second}. The first row shows the time required for a multi-step prediction of $N = 30$ time steps. The second row represents the time required for pre-computations of the \acrshort{gp} when updating its inducing inputs.}
+    \begin{tabular}{>{\raggedright}p{5cm} 
+                    >{\centering\arraybackslash}p{3cm}
+                    >{\centering\arraybackslash}p{3cm}}
+        \toprule
+        \textbf{Time Component} & \textbf{DB} & \textbf{DBGP} \\
+        \midrule
+        Prediction [\si{\micro\second}]                   &  $45.8681 \pm 10.974$ & $90.4949 \pm 5.437$ \\
+        \acrshort{gp} Precomputation [\si{\micro\second}] &         -             & $37.6654 \pm 3.631$  \\
+        \bottomrule
+    \end{tabular}
+    \label{tab:model_times}
+\end{table}
+
+\section{Trajectory Optimization}
+\label{sec:results_trajectory_optimization}
+In this section, we present the results of the trajectory optimization described in Section~\ref{sec:trajectory_optimization}. In particular, we optimize six reference trajectories that will serve as the foundation for the Model Predictive Path Integral (MPPI) tracking controller discussed in subsequent sections. 
+
+All trajectories are optimized using the nominal dynamics model. The optimizer configuration parameters are detailed in Table~\ref{tab:traj_opt_cost_params}, with a primary focus on achieving accurate path tracking. Moreover, the dimensions of the trajectories are constrained by the physical Vicon testbed featuring a squared area of length \qty{3.5}{\meter}. This spatial limitation significantly reduces the set of feasible trajectories. Due to the vehicle's dynamic constraints, certain trajectory types become infeasible within the testbed's area. Specifically, lemniscate trajectories could not be optimized because the required cornering radius was too tight for the vehicle to navigate effectively. Consequently, we restricted our optimization to circle and figure-eight trajectories at varying target speeds.
+
+Figure~\ref{fig:optimized_trajectories} showcases the optimized trajectories, including both circle and figure-eight patterns at different speed targets. The trajectories are organized in a gridded matrix where rows represent the two trajectory types and columns correspond to the respective target speeds. The actual longitudinal velocity is depicted through color encoding. For the circular trajectories, the results indicate that all three target speeds are achieved quickly following an initial rapid acceleration phase. The optimized paths closely adhere to the circular reference paths, maintaining the desired constant velocity throughout the trajectory. This demonstrates the optimizer's ability to effectively generate feasible and accurate circular paths within the given constraints. The figure-eight trajectories optimized for target speeds of $v_{\text{des}} = \qty{1}{\meter\per\second}$ and $v_{\text{des}} = \qty{1.5}{\meter\per\second}$ exhibit similar performance to the circular trajectories. In both
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/results/trajectory_optimization/trajectories_plot.pdf}
+    \caption[Overview of the optimized reference trajectories]{Overview of the optimized reference trajectories arranged in a gridded matrix. The rows correspond to the two trajectory types (circle and figure-eight), while the columns represent the respective target speeds. The actual longitudinal velocity is indicated by the color gradient.}
+    \label{fig:optimized_trajectories}
+\end{figure} 
+\noindent cases, the vehicle reaches the target speed rapidly and maintains it with minimal deviation. However, when optimizing the figure-eight trajectory for the highest target speed of $v_{\text{des}} = \qty{2}{\meter\per\second}$, the optimizer encounters feasibility issues. Specifically, the desired speed could not be fully attained without violating the vehicle's dynamic constraints, resulting in a trajectory that operates at the edge of feasibility and stability. This limitation is primarily due to the high speed combined with a low cornering radius. While Figure~\ref{fig:optimized_trajectories} illustrates only the first loop of the path, every trajectory traverses the full geometric path for four rounds.
+
+\section{Tracking Control}
+\label{sec:results_control}
+This section presents the evaluation of the adaptive importance sampling smooth Model Predictive Path Integral (SMPPI-AIS) trajectory tracking control formulation introduced in Section~\ref{sec:mppi_tracking_control}. We begin by comparing the trajectory tracking performance of SMPPI-AIS against three baseline algorithms: standard \acrshort{mppi}, adaptive importance sampling \acrshort{mppi} (MPPI-AIS), and smooth \acrshort{mppi} (SMPPI). This comparison is carried out in simulation, as detailed in Section~\ref{sec:results_simulation}. After verifying the tracking performance in simulation, we proceed to real-world experiments on the developed hardware platform in Section~\ref{sec:results_real_hardware}. In the real-world experiments, we focus solely on the SMPPI-AIS variant, comparing its tracking performance using the nominal dynamics model and its hybrid learning-based counterpart.
+
+\subsection{Simulation}
+\label{sec:results_simulation}
+The simulation setup is constituted of a simple forward integration of the nominal dynamics model using an explicit fourth-order Runge-Kutta scheme with a step size of \qty{0.5}{\milli\second}. To increase realism, i.i.d. zero-mean Gaussian process noise is added to the motor force and both front and rear lateral tire forces. Specifically, the standard deviations are set to \qty{2}{\newton} for the motor force and \qty{1}{\newton} for the lateral tire forces, corresponding to approximately \qty{5}{\percent} of their expected ranges.
+
+All \acrshort{mppi} variants utilize the nominal model for rolling out trajectories and use the cost and hyperparameters specified in Tables~\ref{tab:tracking_cost_parameters} and \ref{tab:sim_mppi_params}. To account for the stochastic nature of both the simulator and the \acrshort{mppi} rollouts, each tracking experiment is repeated ten times.
+
+\begin{table}[tb]
+\centering
+\caption[Simulation trajectory tracking errors.]{Average and standard deviation of the absolute tracking error for each trajectory and algorithm in meters. Each result is obtained across ten executions to account for stochasticity. The best performing model per trajectory and speed target (lowest \acrshort{mae}) is highlighted in bold.}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llcccc}
+\hline
+Trajectory & Speed Target & MPPI & MPPI-AIS & SMPPI & SMPPI-AIS \\
+\hline
+\multirow{3}{*}{Circle} 
+    & \qty{1.0}{\meter\per\second} & 0.069$\pm$0.015 & 0.017$\pm$0.014 & \textbf{0.014$\pm$0.015} & 0.015$\pm$0.012 \\
+    & \qty{1.5}{\meter\per\second} & 0.057$\pm$0.017 & 0.018$\pm$0.021 & \textbf{0.015$\pm$0.020} & 0.017$\pm$0.017 \\
+    & \qty{2.0}{\meter\per\second} & 0.093$\pm$0.027 & 0.035$\pm$0.032 & 0.021$\pm$0.038 & \textbf{0.020$\pm$0.024} \\
+\hline
+\multirow{3}{*}{Eight} 
+    & \qty{1.0}{\meter\per\second} & 0.173$\pm$0.081 & 0.074$\pm$0.037 & 0.026$\pm$0.025 & \textbf{0.021$\pm$0.010} \\
+    & \qty{1.5}{\meter\per\second} & 0.141$\pm$0.057 & 0.060$\pm$0.027 & 0.030$\pm$0.025 & \textbf{0.025$\pm$0.014} \\
+    & \qty{2.0}{\meter\per\second} & 0.158$\pm$0.054 & 0.074$\pm$0.038 & 0.043$\pm$0.040 & \textbf{0.038$\pm$0.020} \\
+\hline
+\end{tabular}
+\label{tab:sim_results}
+\end{table}
+
+\paragraph{Quantitative Evaluation}
+Table~\ref{tab:sim_results} presents the average and standard deviation of the absolute tracking error in meters. The results are obtained across both the trajectory, and the ten experiments. The results clearly show that the standard \acrshort{mppi} algorithm exhibits the highest tracking errors across all trajectories, particularly struggling with figure-eight trajectories that involve rapid direction changes. This indicates that standard MPPI does not converge to the optimal control distribution quickly enough. Specifically, for the low-speed trajectory, where orientation changes are only observed shortly in advance, the tracking error is the highest.
+
+The adaptive importance sampling variant (MPPI-AIS) mitigates this effect by adapting the control distribution five times more frequently, allowing the algorithm to react to changes more quickly. This results in a significant reduction in tracking error across all reference trajectories. Furthermore, the smooth \acrshort{mppi} variant (SMPPI) decreases tracking error even further,  hinting that the rollouts resulting from the sampling in control rate space are of higher quality, and thus better approximate the optimal distribution via importance sampling. The improved sampling quality can be explained from the integration scheme guiding the control trajectories towards smoother, and more natural trajectories. In contrast, the standard \acrshort{mppi} procedure typically results in noisy control sequences, where subsequent control steps tend to compensate each other.
+
+Finally, the SMPPI-AIS variant, which combines both adaptive importance sampling and smooth control rate sampling, achieves the lowest tracking errors, especially on the more complex figure-eight trajectories. This improvement indicates that iteratively guiding and adapting the control rate sampling distribution aids in sampling lower-cost trajectories. Additionally, the standard deviation of the tracking error decreases considerably, suggesting more robust and consistent high-quality samples.
+
+\paragraph{Qualitative Evaluation} 
+Underscoring the observations, Figure~\ref{fig:mppi_mppi_ais_comp} visualizes the reference tracking performance of \acrshort{mppi} and MPPI-AIS on a figure-eight trajectory with a target speed of $v_{\text{des}} = \qty{1.0}{\meter\per\second}$. It can be observed that standard \acrshort{mppi} fails to adapt its sampling distribution quickly enough during the first corner, leading to significant deviations from the reference trajectory. Throughout the remainder of the trajectory, \acrshort{mppi} struggles to steer the system back towards the reference path due to its inability to generate high-quality samples.
+
+In contrast, MPPI-AIS demonstrates a clear improvement. By iteratively adapting the sampling distribution, MPPI-AIS effectively steers the samples closer to the reference trajectory. This allows the controller to follow the rapidly changing steering directions more accurately, thereby substantially reducing the tracking error.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{results/control/sim/trajectory_comparison.pdf}
+    \caption[Comparison of \acrshort{mppi} and MPPI-AIS tracking performance.]{Simulated trajectory tracking performance of the figure-eight reference trajectory at a target speed of $v_{\text{des}} = \qty{1.0}{\meter\per\second}$ using standard \acrshort{mppi} and MPPI-AIS.}
+    \label{fig:mppi_mppi_ais_comp}
+\end{figure}
+
+Figure~\ref{fig:smppi_ais} illustrates the tracking performance of SMPPI-AIS on the same figure-eight trajectory. SMPPI-AIS achieves precise tracking, maintaining the reference velocity consistently. The controller rapidly adapts to changes in direction, highlighting its ability to approximate the optimal control distribution and sample high-quality rollouts effectively.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.95\textwidth]{results/control/sim/eight_smppi_ais.pdf}
+    \caption[SMPPI-AIS trajectory tracking performance.]{Simulated trajectory tracking performance of the figure-eight reference trajectory at a target speed of $v_{\text{des}} = \qty{1.0}{\meter\per\second}$ using SMPPI-AIS.}
+    \label{fig:smppi_ais}
+\end{figure}
+
+\subsection{Real-World Experiments}
+\label{sec:results_real_hardware}
+In this section, we evaluate the performance of the entire learning-based control framework on the real hardware platform. In particular, we compare the tracking performance of the SMPPI-AIS algorithm across all six reference trajectories. We consider both the nominal dynamic bicycle model and the hybrid model that combines the nominal model with the learned residual \acrshort{gpr} model. To ensure a fair comparison, we use the same cost parameters as specified in Table~\ref{tab:tracking_cost_parameters}. Additionally, we compare the hybrid model with both a nominal baseline and a nominal model. Here, the nominal baseline refers to the controller utilizing the nominal model with the same number of rollouts as the hybrid model, whereas the nominal model employs the maximum number of rollouts supported by the hardware platform. An overview of the controller parameters is provided in Table~\ref{tab:real_mppi_parameters}. To account for stochasticity in the rollouts, each tracking experiment is repeated five times.
+
+\paragraph{Quantitative Evaluation}
+Table~\ref{tab:real_tracking_error} reports the average and standard deviation of the absolute tracking error in meters across different trajectories and speed targets. The results indicate that tracking performance consistently declines as the speed of the reference trajectory increases. The nominal baseline model consistently features the highest tracking errors across all trajectories, suggesting that it does not accurately capture the system's true dynamics. Although the nominal model, which uses the maximum number of rollouts, shows a slight improvement in performance, the hybrid model outperforms it across most trajectories despite utilizing less samples. This demonstrates the hybrid model's ability to better represent the true system dynamics by incorporating the learned residual \acrshort{gpr} model.
+
+Notably, the hybrid model significantly improves tracking performance on circular trajectories but performs similarly to the nominal model on figure-eight trajectories. However, none of the models are able to fully track the fastest figure-eight reference trajectory without crashing, highlighting the trajectory being on the edge of feasibility.
+
+\begin{table}[H]
+\centering
+\caption[Real-world trajectory tracking errors.]{Average and standard deviation of the absolute tracking error for each trajectory and model in meters. The nominal baseline model corresponds to the dynamic bicycle model with the same number of rollouts as the hybrid model. The nominal model utilizes the maximum number of rollouts supported by the platform. The best performing model (lowest \acrshort{mae}) is highlighted in bold.}
+\small
+\begin{tabular}{llcccc}
+\hline
+Trajectory & Speed Target & Nominal Baseline & Nominal & Hybrid \\
+\hline
+\multirow{3}{*}{Circle} 
+    & \qty{1.0}{\meter\per\second} & 0.108$\pm$0.020 & 0.098$\pm$0.017 & \textbf{0.077$\pm$0.024} \\
+    & \qty{1.5}{\meter\per\second} & 0.148$\pm$0.025 & 0.140$\pm$0.023 & \textbf{0.078$\pm$0.019} \\
+    & \qty{2.0}{\meter\per\second} & 0.177$\pm$0.039 & 0.169$\pm$0.035 & \textbf{0.088$\pm$0.027} \\
+\hline
+\multirow{3}{*}{Eight} 
+    & \qty{1.0}{\meter\per\second} & 0.083$\pm$0.032 & \textbf{0.077$\pm$0.033} & 0.082$\pm$0.032 \\
+    & \qty{1.5}{\meter\per\second} & 0.106$\pm$0.045 & 0.096$\pm$0.049 & \textbf{0.092$\pm$0.043} \\
+    & \qty{2.0}{\meter\per\second} & - & - & - \\
+\hline
+\end{tabular}
+\label{tab:real_tracking_error}
+\end{table}
+
+\paragraph{Qualitative Evaluation}
+Figure~\ref{fig:tracking_circle_2ms} compares the tracking performance of the high-speed circle reference trajectory ($v_{\text{des}} = \qty{2.0}{\meter\per\second}$) using the nominal and hybrid models. Using the nominal model, the controller converges to a circular trajectory with a smaller diameter than the reference, indicating a possible bias in the identified maximum steering angle, which is smaller than in reality. As a result, the vehicle follows a tighter circular path than predicted by the model. In contrast, the hybrid model significantly reduces this constant offset, demonstrating that the residual model effectively compensates for the modeling error, while still not completely eliminating it. However, the hybrid model exhibits higher variance in its traversed trajectory, which can be attributed to the smaller rollout size compared to the nominal model.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/results/control/real/nominal_hybrid_comparison_circle.pdf}
+    \caption[Comparison of nominal and hybrid model tracking performance on high-speed circle trajectory.]{Real-world tracking performance of the circle reference trajectory at a target speed of $v_{\text{des}} = \qty{2.0}{\meter\per\second}$ using the nominal and hybrid model.}
+    \label{fig:tracking_circle_2ms}
+\end{figure}
+
+The results, shown in Figure~\ref{fig:tracking_eight_1_5ms}, illustrate the tracking performance on a figure-eight reference trajectory with a target speed of $v_{\text{des}} = \qty{1.5}{\meter\per\second}$. The hybrid model improves tracking performance on the circular segments, particularly during right turns. However, the improvement during left turns is marginal, indicating that both models may lack sufficient expressiveness to capture certain dynamic effects, resulting in a mismatch between the predicted and actual trajectories.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/results/control/real/nominal_hybrid_comparison_eight.pdf}
+    \caption[Comparison of nominal and hybrid model tracking performance on figure-eight trajectory.]{Real-world tracking performance of the figure-eight reference trajectory at a target speed of $v_{\text{des}} = \qty{1.5}{\meter\per\second}$ using the nominal and hybrid models.}
+    \label{fig:tracking_eight_1_5ms}
+\end{figure}
+
+Lastly, Figure~\ref{fig:tracking_eight_2ms} visualizes the tracking results for the high-speed figure-eight trajectory ($v_{\text{des}} = \qty{2.0}{\meter\per\second}$). It can be observed that initially, the controller tracks the reference trajectory reasonably well during the first loop (i.e. $t \approx \qty{5}{\second}$). However, as the vehicle attempts subsequent loops, the controller fails to maintain alignment with the reference, resulting in significant divergence. The results show that the controller aims to reduce the distance to the reference trajectory through high accelerations towards the reference. Once it reaches the reference (e.g. $t\approx\qty{12}{\second}$) it fails to stay close to it due to the constrained turning radius of the vehicle. Over time this drives the vehicle further away from the reference trajectory as can be seen in the left subplot of Figure~\ref{fig:tracking_eight_2ms}.
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/results/control/real/eight_2ms_real_world.pdf}
+    \caption[Tracking performance of high-speed figure-eight trajectory]{Real-world tracking performance of the figure-eight reference trajectory at a target speed of $v_{\text{des}} = \qty{2.0}{\meter\per\second}$.}
+    \label{fig:tracking_eight_2ms}
+\end{figure}
+
+Overall, the results suggest that the controller is capable of accurately tracking the reference trajectories at moderate vehicle speeds. However, for trajectories that are at the edge of feasibility, the controller struggles to maintain alignment with the reference, leading to divergence from the intended path.
+
+%%%%% Emacs-related stuff
+%%% Local Variables: 
+%%% mode: latex
+%%% TeX-master: "../../main"
+%%% End: 

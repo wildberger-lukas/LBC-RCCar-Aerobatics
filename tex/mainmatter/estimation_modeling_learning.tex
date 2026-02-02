@@ -1,0 +1,437 @@
+\chapter{Estimation, Modeling and Learning}
+\label{sec:estimation_modeling_learning}
+Accurate state estimation and dynamics modeling are fundamental for the effective control of the model race car. In this chapter, we establish the foundation to achieving precise estimation of the vehicle's state, robust physics-based dynamics modeling, and the incorporation of data-driven learning techniques to compensate unmodeled dynamical effects. We begin with an introduction of the employed state estimation algorithm, estimating the vehicle's full six degrees of freedom state in Section~\ref{sec:state_estimation}. Afterwards, we briefly outline the process of collecting real-world data. The data was collected while driving the car in specific scenarios. Thus, it can be used to fit, and validate the system's dynamics models. We then proceed with introducing the dynamic bicycle model, as a physics-based dynamics model of the system in Section~\ref{sec:dynamic_bicycle_model}, before identifying its relevant parameters in Section~\ref{sec:system_identification}. To enhance the model's accuracy, we finally present a learning-based approach that leverages \acrfull{gpr} to capture and compensate for residual dynamics not accounted for by the nominal model in Section~\ref{sec:SGP_residual_model}. By integrating these methodologies, the chapter provides a comprehensive framework for state estimation and provides us with an accurate model of the true system dynamics that can be used in downstream tasks such as trajectory optimization, and control.
+
+\section{State Estimation}
+\label{sec:state_estimation}
+In this section, we proceed with estimating the full six degrees of freedom rigid body state of the model race car, as introduced in Section~\ref{sec:rigid_body_dynamics}. To achieve accurate state estimation, we employ an Extended Kalman Filter (EKF) approach that fuses the inertial measurements from the \acrshort{imu} with the global pose measurements from the Vicon system \cite{imu_pose_kalman_filter}.
+
+To recall, the state to be estimated is defined as 
+\begin{align}
+    \mathbf{x} = [{^{W}\mathbf{p}^\top_{V}}, {^{W}\mathbf{q}^\top_{V}}, {^{V}\mathbf{v}^\top_{V}}, {^{V}\boldsymbol{\omega}^\top_{V}}]^\top.
+    \label{eq:state}
+\end{align}
+The state consists of the pose of the vehicle's center of mass in the inertial world frame ${W}$, and the vehicle's velocity in the vehicle frame ${V}$. The relevant measurements, available from the hardware platform developed in Section~\ref{sec:sensory_modalities}, are given as
+\begin{align}
+    \mathbf{y}_I &= [{^{I}\boldsymbol{\omega}^\top_I}, {^{I}\mathbf{a}^\top_{I}}]^\top, \label{eq:imu_meas} \\
+    \mathbf{y}_C &= [{^{W}\mathbf{p}^\top_{C}}, {^{W}\mathbf{q}^\top_{C}}]^\top, \nonumber
+\end{align}
+where the \acrshort{imu} measures its angular rate and acceleration in its own reference frame ${I}$. The Vicon system measures the pose of the vehicle-fixed reference frame ${C}$ in the inertial world frame. An overview of the relevant coordinate frames is given in Figure~\ref{fig:coordinate_frames}.
+
+\begin{figure}[tb]
+    \centering
+    \includestandalone{figures/estimation_modeling_learning/coordinate_frames} % Replace with your figure file
+    \caption[Overview of the relevant coordinate frames.]{Overview of the relevant coordinate frames and their transformations. Here, $W$ denotes the inertial world frame, while $V$, $C$, and $I$ denote the vehicle-fixed frame, Vicon frame, and \acrshort{imu} frame, respectively.}
+    \label{fig:coordinate_frames}
+\end{figure}
+
+While the state requires knowledge of the global pose of the vehicle frame ${V}$, we note that only the global pose of the Vicon reference frame ${C}$, which is rigidly attached to the vehicle, can be directly measured. Hence, we begin by estimating the transformation $[{^{C}\mathbf{p}^\top_{V}}, {^{C}\mathbf{q}^\top_{V}}]^\top$, from the Vicon reference frame to the vehicle frame in Section~\ref{sec:vehicle_frame_estimation}. Knowing the global pose of the vehicle frame, we then proceed to introduce the employed inertial Kalman Filter in Section~\ref{sec:inertial_pose_kalman_filter}.
+
+\subsection{Vehicle Frame Estimation}
+\label{sec:vehicle_frame_estimation}
+The transformation from the Vicon frame ${C}$ to the vehicle frame ${V}$ is characterized by a rotational offset represented by the quaternion ${^{C}\mathbf{q}_{V}}$, and a translational offset denoted by the vector ${^{C}\mathbf{p}_{V}}$. While we assume the rotational offset to be negligible, due to careful placement of the markers (cf. Section~\ref{sec:global_pose_measurement}), we need to estimate the translational offset. Since the vehicle frame ${V}$ coincides with the vehicles center of mass, this problem reduces to finding the center of mass, expressed in the Vicon frame ${C}$.
+
+To estimate the center of mass, we suspend the vehicle from a string in 12 distinct configurations, as schematized in Figure~\ref{fig:com_estimation}. We record the global position of two Vicon markers attached to the string ${^{W}\mathbf{p}_{M1}}$, and ${^{W}\mathbf{p}_{M2}}$. Furthermore, we record the global pose of the Vicon reference frame ${C}$. In every configuration, the vehicle's center of mass lies on the extension line of the string. Hence, we obtain the center of mass, as the point, that minimizes the distance to the extension lines.
+
+\begin{figure}[t]
+    \centering
+    \includestandalone{figures/estimation_modeling_learning/com_estimation} % Replace with your figure file
+    \caption[Overview of center of mass estimation.]{Overview of the approach to estimate the vehicle's center of mass. Here, $M1$, and $M2$ denote the two Vicon markers attached to the string, and the frames are defined as before.}
+    \label{fig:com_estimation}
+\end{figure}
+
+Formally, this can be phrased as the following least-squares problem:
+\begin{align}
+    {^{C}\mathbf{p}^*_{V}} = \argmin_{{^{C}\mathbf{p}_{V}}\in\mathbb{R}^3} \sum_{i=1}^{12}\|{^{C}\mathbf{p}_{M1M2,i}} \times ({^{C}\mathbf{p}_{V}}-{^{C}\mathbf{p}_{M1,i}})\|^2.
+    \label{eq:com_ls}
+\end{align}
+Here, ${^{C}\mathbf{p}_{M1,i}}$ denotes the position of the marker $M1$ in the i-th configuration, expressed in the Vicon reference frame ${C}$. Similarly, ${^{C}\mathbf{p}_{M1M2,i}}$ expresses the normalized direction vector of the line intersecting both markers, expressed in the Vicon reference frame. From basic quaternion applications, introduced in Section~\ref{sec:rigid_body_dynamics}, we find:
+\begin{align}
+    {^{C}\mathbf{p}_{M1,i}} &= {^{W}\mathbf{q}^*_{C}} \otimes ({^{W}\mathbf{p}_{M1,i}}-{^{W}\mathbf{p}_{C}}) \otimes {^{W}\mathbf{q}_{C}}, \nonumber \\[0.5em]
+    {^{C}\mathbf{p}_{M2,i}} &= {^{W}\mathbf{q}^*_{C}} \otimes ({^{W}\mathbf{p}_{M2,i}}-{^{W}\mathbf{p}_{C}}) \otimes {^{W}\mathbf{q}_{C}}, \nonumber \\[0.5em]
+    {^{C}\mathbf{p}_{M1M2,i}} &= \frac{{^{C}\mathbf{p}_{M2,i}}-{^{C}\mathbf{p}_{M1,i}}}{|{^{C}\mathbf{p}_{M2,i}}-{^{C}\mathbf{p}_{M1,i}}|}. \nonumber
+\end{align}
+We obtain the solution to the least-squares problem, by setting the derivative of the sum of squared distances in Equation~\ref{eq:com_ls}, with respect to ${^{C}\mathbf{p}_{V}}$ to zero. We then obtain ${^{C}\mathbf{p}^*_{V}}$ as the solution of the linear system of equations $\mathbf{A}{^{C}\mathbf{p}_{V}}=\mathbf{b}$, where
+\begin{align}
+    \mathbf{A} &= \sum_{i=1}^{12}(\mathbf{I}-{^{C}\mathbf{p}_{M1M2,i}}{^{C}\mathbf{p}^\top_{M1M2,i}}), \nonumber \\[0.5em]
+    \mathbf{b} &= \sum_{i=1}^{12}(\mathbf{I}-{^{C}\mathbf{p}_{M1M2,i}}{^{C}\mathbf{p}^\top_{M1M2,i}}){^{C}\mathbf{p}_{M1,i}}. \nonumber
+\end{align}
+Knowing the transformation from the Vicon reference frame ${C}$ to the vehicle frame ${V}$, we now transform the global pose measurement of the Vicon reference frame to the vehicle frame by
+\begin{align}
+    \mathbf{y}_V 
+        &= 
+        \begin{bmatrix}
+            {^{W}\mathbf{p}_{V}} \\[0.5em] 
+            {^{W}\mathbf{q}_{V}}
+        \end{bmatrix}
+        =
+        \begin{bmatrix}
+            {^{W}\mathbf{p}_{C}} + {^{W}\mathbf{q}_{C}} \otimes {^{C}\mathbf{p}_{V}} \otimes {^{W}\mathbf{q}^*_{C}} \\[0.5em] 
+            {^{W}\mathbf{q}_{C}}
+        \end{bmatrix},
+        \label{eq:vicon_meas}
+\end{align}
+where the orientations coincide due to the alignment of the frames.
+
+\subsection{Inertial Pose Kalman Filter}
+\label{sec:inertial_pose_kalman_filter}
+Inertial odometry approaches are a common choice for estimating the state of autonomous robots \cite{ekf_inertial_odometry,radar_inertial_odometry,visual_inertial_odometry,imu_pose_kalman_filter}. Most of these approaches are based on the common idea of predicting the state of the system based on the high frequency, and high noise inertial measurements of an \acrshort{imu}. The noisy predictions are then corrected by less frequent, but more accurate observations of the system using an \acrfull{ekf} \cite{ekf_original}.
+
+\textcite{imu_pose_kalman_filter} provide a generalized approach to this, by considering a measured global pose of the system for the correction step. This measured pose can be the result from any, arbitrary black-box pose estimator, based on e.g. radar, lidar, computer vision, or an external camera positioning system. Therefore, it is directly applicable to our developed hardware platform, by fusing the measured inertial data with the global pose data obtained from the Vicon system. We now briefly review the core theory of the approach and align it with the notation of coordinate frames introduced in Figure~\ref{fig:coordinate_frames}. We then detail its application to estimate the full state of the vehicle, given in Equation~\ref{eq:state}.
+
+The approach is based on the common \acrshort{imu} state representation $\mathbf{x}_I$, that is augmented with the transformation from the \acrshort{imu}'s reference frame to the vehicle's reference frame the global pose of which is measured, i.e.:
+\begin{align}
+    \mathbf{x}_I = [{^{W}\mathbf{p}^\top_{I}}, {^{W}\mathbf{v}^\top_{I}}, {^{W}\mathbf{q}^\top_{I}}, \mathbf{b}^\top_\omega, \mathbf{b}^\top_a, {^{I}\mathbf{p}^\top_{V}}, {^{I}\mathbf{q}^\top_{V}}]^\top. \label{eq:imu_state}
+\end{align}
+Here, ${^{W}\mathbf{p}_{I}}$, ${^{W}\mathbf{v}_{I}}$, and ${^{W}\mathbf{q}_{I}}$ describe the \acrshort{imu}'s position, velocity, and orientation in the inertial world frame. The bias terms of the gyroscope and accelerometer are given by $\mathbf{b}_\omega$, and  $\mathbf{b}_a$. Lastly, ${^{I}\mathbf{p}_{V}}$ and ${^{I}\mathbf{q}_{V}}$ represent the transformation from the \acrshort{imu} reference frame to the vehicle reference frame as illustrated in Figure~\ref{fig:coordinate_frames}. This transformation is estimated jointly. Using the \acrshort{imu} measurement in Equation~\ref{eq:imu_meas} as a driver for the update step, the state transition dynamics follow basic kinematic relationships:
+\begin{align*}
+    {^{W}\dot{\mathbf{p}}_{I}} &= {^{W}\mathbf{v}_{I}}, \nonumber \\
+    {^{W}\dot{\mathbf{v}}_{I}} &= {^{W}\mathbf{q}_{I}} \otimes ({^{I}\mathbf{a}_{I}}-\mathbf{b}_a-\mathbf{n}_a) \otimes {^{W}\mathbf{q}^*_{I}} -{^{W}\mathbf{g}}, \nonumber \\
+    {^{W}\dot{\mathbf{q}}_{I}} &= \frac{1}{2} {^{W}\mathbf{q}_{I}}\otimes({^{I}\boldsymbol{\omega}_{I}}-\mathbf{b}_\omega-\mathbf{n}_\omega), \nonumber \\
+    \dot{\mathbf{b}}_\omega &= \mathbf{n}_{b_\omega},\ \dot{\mathbf{b}}_a = \mathbf{n}_{b_a}, \nonumber \\
+    {^{I}\dot{\mathbf{p}}_{V}} &= \mathbf{0},\ {^{I}\dot{\mathbf{q}}_{V}} = \mathbf{0}. \nonumber 
+\end{align*}
+Here, $\mathbf{n}_a$, $\mathbf{n}_\omega$, $\mathbf{n}_{b_a}$, and $\mathbf{n}_{b_\omega}$ represent the \acrshort{imu}'s measurement noise and bias drift. The gravitational vector in the world frame is denoted ${^{W}\mathbf{g}}$, and the frame offset is assumed constant. The global vehicle frame pose measurements relate to the \acrshort{imu} state $\mathbf{x}_I$ according to the measurement equations:
+\begin{align}
+    {^{W}\mathbf{p}_{V}} &= {^{W}\mathbf{p}_{I}} + {^{W}\mathbf{q}_{I}} \otimes {^{I}\mathbf{p}_{V}} \otimes {^{W}\mathbf{q}^*_{I}}, \nonumber \\
+    {^{W}\mathbf{q}_{V}} &= {^{W}\mathbf{q}_{I}} \otimes {^{I}\mathbf{q}_{V}}. \nonumber
+\end{align}
+For further details on the \acrshort{ekf}'s required linearization and discretization of the dynamics, and measurement equations, we refer the reader to \cite{imu_pose_kalman_filter, imu_pose_kalman_filter_full}. Furthermore, as commonly done when representing orientations using quaternions, the Kalman Filter operates on an error state to account for the group of unit quaternions not being closed under addition, as briefly introduced in Section~\ref{sec:orientation_representation}. 
+
+Noting that both the \acrshort{imu} frame, and the vehicle frame are rigidly attached to the same moving body, we transform the \acrshort{imu} state $\mathbf{x}_I$ to the full vehicle state $\mathbf{x}$ by
+\begin{align}
+    \mathbf{x} 
+    = 
+    \begin{bmatrix}
+        {^{W}\mathbf{p}_{V}} \\
+        {^{W}\mathbf{q}_{V}} \\
+        {^{V}\mathbf{v}_{V}} \\ 
+        {^{V}\boldsymbol{\omega}_{V}}
+    \end{bmatrix}
+    =
+    \begin{bmatrix}
+        {^{W}\mathbf{p}_{I}} + {^{W}\mathbf{q}_{I}} \otimes {^{I}\mathbf{p}_{V}} \otimes {^{W}\mathbf{q}^*_{I}} \\
+        {^{W}\mathbf{q}_{I}} \otimes {^{I}\mathbf{q}_{V}} \\
+        {^{I}\mathbf{q}^*_{V}}\otimes[{^{W}\mathbf{q}^*_{I}} \otimes {^{W}\mathbf{v}_{I}} \otimes {^{W}\mathbf{q}_{I}}+({^{I}\boldsymbol{\omega}_I} - \mathbf{b}_\omega)\times{^{I}\mathbf{p}_{V}}]\otimes{^{I}\mathbf{q}_{V}} \\ 
+        {^{I}\mathbf{q}^*_{V}} \otimes ({^{I}\boldsymbol{\omega}_I} - \mathbf{b}_\omega) \otimes {^{I}\mathbf{q}_{V}} 
+    \end{bmatrix}.
+    \label{eq:state_transformation}
+\end{align}
+
+The vehicle state estimation approach outlined in this section runs as a \acrfull{ros} node on-board the vehicle. The inertial odometry \acrshort{ekf} is based on the MaRS framework \cite{mars_framework}, which provides a fast, reliable, and robust implementation of the \acrshort{imu} state estimation outlined before. It automatically handles delayed measurements, and outliers rendering it particularly useful for our application, where the Vicon measurements are subject to time variant delays due to the wireless transmission. The measured Vicon data passed to the \acrshort{ekf}'s update step is first transformed to the vehicle centered frame $V$ as detailed in Section~\ref{sec:vehicle_frame_estimation}. Similarly, the estimated \acrshort{imu} state is transformed to the full vehicle state, as outlined above. The final estimated vehicle state is then published at a fixed frequency that can be specified at launch. The high-level execution scheme is outlined in Algorithm~\ref{alg:state_estimation_node}.
+
+\begin{algorithm}[t]
+\caption{State Estimation Node}
+\label{alg:state_estimation_node}
+\begin{algorithmic}[1]
+    \Statex // Subscribe to IMU and Vicon topic
+    \State $\mathbf{y}_I \gets \Call{subscribe}{\text{/imu}}$
+    \State $\mathbf{y}_C \gets \Call{subscribe}{\text{/vicon}}$
+    \Statex
+    \Statex // Initialize EKF based on first measurements
+    \State $\mathbf{x}_I, \mathbf{P}_I \gets \Call{init}{\mathbf{y}_I, \mathbf{y}_C}$ \Comment{MaRS framework}
+    \Statex
+    \Statex // Run estimation loop
+    \While{true}
+        \If{new $\mathbf{y}_I$}
+            \State $\mathbf{x}_I, \mathbf{P}_I  \gets \Call{predict}{\mathbf{y}_I}$ \Comment{MaRS framework}
+            \State $\mathbf{x} \gets \Call{TransformState}{\mathbf{x}_I}$ \Comment{Equation~\ref{eq:state_transformation}}
+        \EndIf
+        \Statex
+        \If{new $\mathbf{y}_C$}
+            \State $\mathbf{y}_V \gets \Call{TransformViconMeas}{\mathbf{y}_C}$ \Comment{Equation~\ref{eq:vicon_meas}}
+            \State $\mathbf{x}_I, \mathbf{P}_I \gets \Call{update}{\mathbf{y}_V}$ \Comment{MaRS framework}
+            \State $\mathbf{x} \gets \Call{TransformState}{\mathbf{x}_I}$ \Comment{Equation~\ref{eq:state_transformation}}
+        \EndIf
+        \Statex
+        \If{PublishFrequency}
+            \State $\Call{publish}{\mathbf{x}}$
+        \EndIf
+    \EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\section{Data Generation}
+\label{sec:data_generation}
+Dynamics models that accurately capture the dynamics of the true model race car are crucial for optimizing control performance of the model race car platform. To develop these models, we generate real-world datasets using the race car platform, serving as a foundation for fitting, evaluating, and testing the models.
+
+To record suitable data sets, we operate the vehicle remotely with a controller, allowing precise manipulation of its behavior during various driving maneuvers. During operation, we record the state $\mathbf{x}_k$ of the model race car, and the commanded inputs $\mathbf{u}_k$ at a fixed sampling time step of \qty{50}{\milli\second}. The control inputs are kept constant for every sampling interval.
+
+The collected data is organized into discrete state-input tuples, forming trajectories that represent the temporal evolution of the system. Mathematically, the dataset $\mathcal{D}$ is expressed as: \begin{align} 
+    \mathcal{D} = \{(\mathbf{x}_k, \mathbf{u}_k)\}_{k=1}^{N}, 
+\end{align} 
+where $N$ denotes the total number of sampled points in each trajectory. To prevent information leakage, we record two distinct trajectories: one designated for training and validation, and the other reserved exclusively for testing the final models. This separation guarantees that the testing phase assesses the model's performance on unseen data, providing a reliable measure of its predictive capabilities. For each of the two trajectories, we record eight minutes of driving data, performing a diverse range of dynamical maneuvers, including accelerations, decelerations, and cornering. Thereby, we aim to capture the full spectrum of the vehicle's dynamics under different conditions both in the training, and testing data set. Overall, we therefore obtain two data sets, containing approximately 9600 data points each.
+
+\section{Dynamic Bicycle Model}
+\label{sec:dynamic_bicycle_model}
+The bicycle model (see Figure~\ref{fig:dynamic_bicycle_model}) represents a widely used dynamics model in automatic vehicle control balancing simplicity and accuracy, rendering it particularly useful for real-time control applications \cite{optimization_based_system_identification,learning_based_mpc_autonomous_racing,optimization_based_autonomous_racing,optimization_based_hierarchical_motion_planning}.
+
+\begin{figure}[t]
+    \centering
+    \includestandalone{figures/estimation_modeling_learning/dynamic_bicycle_model} % Replace with your figure file
+    \caption[Visualization of the dynamic bicycle model.]{Visualization of the dynamic bicycle model. Forces are represented in blue, velocities in red, and angles in green.}
+    \label{fig:dynamic_bicycle_model}
+\end{figure}
+
+\paragraph{Assumptions and Simplifications}
+The dynamic bicycle model operates under several simplifying assumptions to facilitate analysis and control design \cite{vehicle_dynamics}: 
+\begin{enumerate} 
+    \item \textbf{Rigid Body}: The vehicle is treated as a single rigid body, whose dynamics are determined by the fundamental laws of motion defined in Section~\ref{sec:rigid_body_dynamics}.
+    \item \textbf{Planar Motion}: The vehicle's motion is restriced to the x-y-plane, ignoring vertical dynamics such as roll and pitch. Hence, only longitudinal and lateral forces, and yaw torque is considered.
+    \item \textbf{Single Track Representation}: The vehicle is represented by one front and one rear wheel, capturing the essential steering and traction dynamics. 
+    \item \textbf{Rigid Tires}: Tires are modeled as rigid entities, with tire forces being approximated by simplified tire models. 
+\end{enumerate} 
+The planar motion assumption imposes the following constraints on the full six degrees of freedom rigid body state (see Equation~\ref{eq:state}). For the velocity components, we find 
+\begin{align}
+    {^{V}v_{V,z}}={^{V}\omega_{V,x}}={^{V}\omega_{V,y}}=0. \nonumber
+\end{align}.
+Assuming that the x-y-plane lies on the height of the vehicle's center of mass, we find for the pose components:
+\begin{align}
+    {^{W}p_{V,z}}={^{W}q_{V,x}}={^{W}q_{V,y}}=0. \nonumber
+\end{align}
+
+\paragraph{Equations of Motion}
+The equations of motion follow directly from the kinematic, and dynamic rigid body equations of motion derived in Equations~\ref{eq:newton_eq} - \ref{eq:quat_kinematic}. Hence, we only focus on the modeling of the relevant force and torque components, and their relation to the control inputs to the system introduced in Section~\ref{sec:actuation_interface}. Having this established, deriving the final equations of motion of the dynamic bicycle model is trivial.
+
+From the schematic in Figure~\ref{fig:dynamic_bicycle_model}, we obtain the force and torque components in the vehicle frame from simple geometric decomposition:
+\begin{align}
+    F_x &= F_{x,r} + F_{x,f}\cos(\delta) - F_{y,f}\sin(\delta) + F_{fr}, \nonumber \\
+    F_y &= F_{x,f}\sin(\delta) + F_{y,r} + F_{y,f}\cos(\delta), \nonumber \\
+    T_z &= (F_{x,f}\sin(\delta) + F_{y,f}\cos(\delta))l_f - F_{y,r}l_r. \nonumber 
+\end{align}
+Here, $F_{x,f}$ and $F_{x,r}$ denote the longitudinal tire forces of the front and rear wheels, while  $F_{y,f}$ and $F_{y,r}$ represent their lateral counterpart. Furthermore, $F_{fr}$ denotes resistive forces in the longitudinal direction. As illustrated in Figure~\ref{fig:dynamic_bicycle_model}, $\delta$ represents the steering angle of the front wheels, while $l_f$ and $l_r$ denote the distance from the front and rear axle to the vehicle's center of mass. We now briefly outline the modeling of the steering angle and each of the acting forces.
+
+\paragraph{Steering Angle}
+We model the steering angle as being proportional to the steering command $u_{\text{steer}}$. We assume it is centered, that is, a steering command of zero corresponds to a steering angle of zero. Furthermore, we model no delaying components, resulting in the relationship
+\begin{align}
+    \delta = - u_{\text{steer}}\delta_{\text{max}}, \nonumber
+\end{align}
+where the parameter $\delta_{\text{max}}$ represents the maximum steering angle.
+
+\paragraph{Longitudinal Tire Force} As proposed by \textcite{optimization_based_system_identification}, we model the front and rear longitudinal tire forces by splitting the total motor force $F_m$ according to:
+\begin{align}
+    F_{x,r} &= \gamma F_m, \nonumber \\
+    F_{x,f} &= (1-\gamma) F_m. \nonumber
+\end{align}
+The parameter $\gamma$ represents the torque split ratio of the vehicle's drivetrain. Considering the commanded duty cycle, the total motor force $F_m$ is modeled with a simplified motor model of the form \cite{optimization_based_autonomous_racing}:
+\begin{align}
+    F_m = (C_{m,1} - C_{m,2}{^{V}v_{V,x}})u_{\text{duty}}. \nonumber
+\end{align}
+Here, $C_{m,1}$ captures the linear relationship between the duty cycle and the motor torque, while $C_{m,2}$ captures the decrease in motor torque, due to velocity proportional counter-electromotive forces.
+
+\paragraph{Lateral Tire Force}
+The lateral tire forces are modeled with the commonly used Pacejka tire force model \cite{pacejka_tire_model}. The tire model is purely empirical and relates the tire side-slip angle $\alpha_i$ to the lateral tire force $F_{y,i}$ through:
+\begin{align}
+    F_{y,i} = D_i\sin(C_i\arctan(B_i\alpha_i)), \quad\text{with}\quad i\in\{f,r\}. \nonumber
+\end{align}
+The parameters $B_i$, $C_i$, and $D_i$ parametrize the relationship. As illustrated in Figure~\ref{fig:dynamic_bicycle_model} the tire slip angle $\alpha_i$ describes the angle between the wheel's heading direction and its true direction of travel. From basic kinematic relationships, we obtain
+\begin{align}
+    \alpha_f &= \arctan\left(\frac{{^{V}v_{V,y}}+{^{V}\omega_{V,z}}l_f}{{^{V}v_{V,x}}}\right) -\delta, \nonumber \\
+    \alpha_r &= \arctan\left(\frac{{^{V}v_{V,y}}-{^{V}\omega_{V,z}}l_r}{{^{V}v_{V,x}}}\right). \nonumber
+\end{align}
+To overcome the discontinuity of the slip angle in low-velocity regimes, we approximate the slip angles via a third-order polynomial, if $|{^{V}v_{V,x}}|\leq\epsilon$, where $\epsilon\in\mathbb{R}_{>0}$ represents a small constant. This follows the proposed approach from \textcite{optimization_based_system_identification}.
+
+\paragraph{Resistive Force} We model the resistive force as a combination of rolling friction, viscous friction, and aerodynamic drag \cite{optimization_based_system_identification} according to
+\begin{align}
+    F_{fr} = -\text{sign}({^{V}v_{V,x}})(C_{r,0}+C_{r,1}{^{V}v_{V,x}}+C_{r,2}{^{V}v^2_{V,y}}), \nonumber
+\end{align}
+where $C_{r,0}$, $C_{r,1}$, and $C_{r,2}$ parameterize the respective phenomena.
+
+\paragraph{Model Parameters} Summarizing all the modelling elements, the model is parameterized by the parameter vector $\boldsymbol{\theta}\in\mathbb{R}^{18}$:
+\begin{align}
+    \boldsymbol{\theta} = [m, I_{ZZ}, l_f, l_r, B_r, C_r, D_r, B_f, C_f, D_f, \epsilon, C_{m,1}, C_{m,2}, \gamma, C_{d,0}, C_{d,1}, C_{d,2}, \delta_{\text{max}}]^\top. \nonumber
+\end{align}
+An overview of the parameters is given in Table~\ref{tab:dynamic_bicycle_params}.
+
+\paragraph{Discretization} We discretize the dynamic bicycle model using a fourth-order Runge-Kutta scheme as defined in Definition~\ref{def:runge_kutta}. We chose a discretization time step of $\Delta t=\qty{50}{\milli\second}$, balancing prediction accuracy and look-ahead. For the discretization of the quaternion kinematics, we employ graceful re-normalization, ensuring the unitary constraint. Overall, we thereby obtain the parameterized nominal model of our system:
+\begin{align}
+    \mathbf{x}_{k+1} = \mathbf{f}_n(\mathbf{x}_k,\mathbf{u}_k,\boldsymbol{\theta}).
+\end{align}
+
+\subsection{Identification}
+\label{sec:system_identification}
+Accurate identification of the model parameters $\boldsymbol{\theta}$ is crucial to ensure that the model accurately represents the true system dynamics of the model race car. Precise predictions of the true system dynamics is vital to ensure good performance in downstream tasks, such as trajectory optimization and control. We now outline the methodology employed to estimate the necessary parameters, beginning with the estimation of the vehicle's mass, and inertia tensor using a trifilar pendulum approach \cite{trifilar_pendulum_original}. We then use the identified inertia as an inductive bias in an optimization-based approach to estimate the remaining model parameters.
+
+\subsubsection{Trifilar Pendulum}
+\label{sec:trifilar_pendulum}
+The trifilar pendulum approach is an experimental method for estimating the inertia tensor of irregular objects. It involves mounting the object on a torsional pendulum supported by three equally spaced strings and inducing oscillations. By measuring the phase of these oscillations, the inertia around the rotational axis can be determined. A schematic of the setup is shown in Figure~\ref{fig:trifilar_pendulum_schematic}. Detailed mathematical derivations are provided in \cite{trifilar_pendulum_original, trifilar_pendulum_and_cog, trifilar_pendulum}.
+
+\begin{figure*}[tb]
+    \centering
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includestandalone[width=0.8\linewidth]{figures/estimation_modeling_learning/trifilar_pendulum_schematic}
+        \caption{Schematic of the trifilar pendulum approach.}
+        \label{fig:trifilar_pendulum_schematic}
+    \end{subfigure}
+    ~
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=0.95\linewidth]{figures/estimation_modeling_learning/trifilar_pendulum_experimental.png}
+        \caption{Experimental trifilar pendulum setup.}
+        \label{fig:trifilar_pendulum_experimental}
+    \end{subfigure}%
+
+    \caption[Overview of the trifilar pendulum approach.]{Overview of the trifilar pendulum approach to estimate the model race car's inertia tensor.}
+    \label{fig:trifilar_pendulum}
+\end{figure*}
+
+The experimental procedure, illustrated in Figure~\ref{fig:trifilar_pendulum_experimental}, closely follows the methodology outlined in \textcite{trifilar_pendulum_and_cog}. A wooden disk with a diameter of \qty{700}{\milli\meter} was fabricated, and mounts for three equiangular strings were attached at an effective radius of \qty{330}{\milli\meter}. The disk mass, and the model race car mass was measured to be \qty{3.083}{\kilo\gram}, and \qty{3.402}{\kilo\gram} respectively. The suspending strings were \qty{3.86}{\meter} in length. Five Vicon markers were placed equidistant from the disk’s center, providing the following benefits:
+\begin{enumerate}
+    \item Enables precise definition the rotational axis of the disk, centered among the Vicon markers and perpendicular to their plane.
+    \item Facilitates alignment of the vehicle’s center of mass, estimated in Section~\ref{sec:vehicle_frame_estimation}, with the rotational axis.
+    \item Enables accurate measurements of the vehicle’s orientation on the disk, and of the disk's rate of oscillation.
+\end{enumerate}
+
+Following the procedure in \textcite{trifilar_pendulum_and_cog}, the unloaded disk was marginally excited, and the oscillatory movement was recorded over a duration of $45$ seconds at \qty{100}{\hertz} to estimate the raw pendulum inertia. The oscillation period was averaged across the entire duration, monitoring the standard deviation to reduce the risk of measurement error. Subsequently, the vehicle was mounted on the disk in nine distinct configurations, and the steady-state orientations with respect to the rotational axis were recorded. Oscillatory movements were similarly recorded for each configuration. The vehicle’s inertia tensor was then obtained through a least-squares estimation, as detailed in \cite{trifilar_pendulum_and_cog}. The final inertia tensor is presented in Table~\ref{tab:inertia_tensor}.
+
+\subsubsection{Optimization-based System Identification}
+\label{sec:optimization_based_sysid}
+Having determined the inertial parameters of the system, we estimate the remaining parameters $\boldsymbol{\theta}$ using an optimization-based approach, similar to \cite{optimization_based_system_identification}. The primary objective is to identify the parameter vector $\boldsymbol{\theta}$ that best aligns the model's predictions with the true observed data of the system.
+
+\paragraph{Data Set Generation}
+For the identification process, we generate two distinct data sets for fitting and validation of the model parameters. Therefore, we generate $K=320$ non-overlapping sub-trajectories from the recorded training trajectory, detailed in Section~\ref{sec:data_generation}. Every sub-trajectory has length $N=30$, and therefore spans $1.5$ seconds. We randomly select $K_{\text{train}}=15$ trajectories for fitting the model, leaving $K_{\text{val}}=305$ for validation. Hence, we have the following two datasets:
+\begin{align}
+    \mathcal{D}_{\text{train}} &= \left\{ \left( \mathbf{U}_i, \mathbf{X}_i \right) \right\}_{i=1}^{K_{\text{train}}}, \nonumber \\
+    \mathcal{D}_{\text{val}} &= \left\{ \left( \mathbf{U}_i, \mathbf{X}_i \right) \right\}_{i=1}^{K_{\text{val}}}, \nonumber
+\end{align}
+where $\mathbf{U}_i = \left[\mathbf{u}_0, \dots, \mathbf{u}_{N-1} \right]$ represents the sequence of control inputs for the $i$-th sub-trajectory. Similarly, $\mathbf{X}_i = \left[\mathbf{x}_0, \dots, \mathbf{x}_N \right]$ denotes the sequence of states for the $i$-th sub-trajectory. With $\mathbf{x}_{i,k}$, and $\mathbf{u}_{i,k}$, we denote the $k$-th state, and input of the $i$-th sub-trajectory.
+
+\paragraph{Optimization Problem Formulation}
+The system identification task is framed as an optimization problem aimed at minimizing the discrepancy between the model's predicted state, and the observed data. Specifically, we seek to determine the optimal parameters $\boldsymbol{\theta}^\ast$ and the predicted state trajectories $\{\hat{\mathbf{X}}^\ast_i\}$ that best fit the observed state trajectories $\{\mathbf{X}_i\}$. The optimization problem is mathematically formulated as follows:
+
+\begin{alignat}{3}
+    &\!\min_{\boldsymbol{\theta}, \{\hat{\mathbf{X}}_i\}} &\qquad& J(\boldsymbol{\theta}, \{\hat{\mathbf{X}}_i\}) = \sum_{i=1}^{K_{\text{train}}} \sum_{k=0}^{N} \left( \|\boldsymbol{\theta} - \boldsymbol{\theta}_0\|_\mathbf{P}^2 + \gamma^k\|\hat{\mathbf{x}}_{i,k} - \mathbf{x}_{i,k}\|_\mathbf{Q}^2 \right) \label{eq:optimization_problem_sysid} \\
+    &\text{subject to} &\quad& \hat{\mathbf{x}}_{i,0} = \mathbf{x}_{i,0}, \quad \forall i \in \mathbb{I}_{[1,K_{\text{train}}]}, \nonumber \\
+    &                  &\quad& \hat{\mathbf{x}}_{i,k+1} = \mathbf{f}\left( \hat{\mathbf{x}}_{i,k}, \mathbf{u}_{i,k}, \boldsymbol{\theta} \right), \quad \forall i \in \mathbb{I}_{[1,K_{\text{train}}]}, \quad \forall k \in \mathbb{I}_{[0,N-1]}, \nonumber \\
+    &                  &\quad& \boldsymbol{\theta} \in \Theta. \nonumber
+\end{alignat}
+Here, $\boldsymbol{\theta}_0$, and $\Theta$ represent the initial parameter vector, and the set of admissible parameters. Furthermore, $\mathbf{P}$ and $\mathbf{Q}$ denote diagonal scaling matrices weighting the relative importance of the terms. Lastly, $\gamma\in[0,1]$ represents a discount-factor decreasing the error-cost as the trajectory progresses. An overview of the cost parameters and the admissible parameter set is given in Tables~\ref{tab:sysid_feasible_params}-\ref{tab:sysid_cost_params}.
+
+\paragraph{Iterative Optimization Approach}
+Given the highly nonlinear and complex nature of the optimization problem in Equation~\ref{eq:optimization_problem_sysid}, the optimal solution critically depends on the initialization of the solver. To address this, we adopt an iterative optimization strategy that incrementally searches for the  optimal parameters $\boldsymbol{\theta}_{\text{opt}}$ within the defined feasible space $\Theta$. Therefore, we uniform randomly sample a set of initial parameters $\boldsymbol{\theta}_0$ from the set of feasible parameters, and solve the outlined non-linear optimization problem. If the solver converges to a feasible solution $\boldsymbol{\theta}^\ast$, we validate the parameters on the validation data set, by computing the mean of the state error objective, and store the best found parameter set. The approach is outlined in Algorithm~\ref{alg:sysid}. The obtained optimal parameters $\boldsymbol{\theta}_{\text{opt}}$ are given in Table~\ref{tab:dynamic_bicycle_params}.
+
+\begin{algorithm}[tb]
+\caption{Optimization-based System Identification}
+\label{alg:sysid}
+\begin{algorithmic}[1]
+\Statex \textbf{Input:} $\mathcal{D}_{\text{train}}$, $\mathcal{D}_{\text{val}}$, $\Theta$, $N_{\text{iter}}$
+\Statex \textbf{Output:} $\boldsymbol{\theta}_{\text{opt}}$
+\Statex 
+\State Initialize $C_{\text{opt}}=\infty$, $\boldsymbol{\theta}_{\text{opt}}=\mathbf{0}$
+\While{$n$ < $N_{\text{iter}}$}
+    \State $\boldsymbol{\theta}_0\leftarrow\texttt{sample}(\Theta)$ 
+    \State $\boldsymbol{\theta}^\ast\leftarrow\texttt{optimize}(\boldsymbol{\theta}_0, \mathcal{D}_{\text{train}})$ \Comment{Equation~\ref{eq:optimization_problem_sysid}}
+    \Statex
+    \If{solver converged}
+        \State $C=\texttt{evaluate}(\boldsymbol{\theta}^\ast, \mathcal{D}_{\text{val}})$
+        \If{$C<C_{\text{opt}}$}
+            \State $\boldsymbol{\theta}_{\text{opt}}\leftarrow\boldsymbol{\theta}^\ast$
+            \State $C_{\text{opt}}\leftarrow C$
+        \EndIf
+    \EndIf
+\EndWhile
+\Statex
+\State $\texttt{return}\ \boldsymbol{\theta}_{\text{opt}}$
+\end{algorithmic}
+\end{algorithm}
+
+
+\section{Sparse Gaussian Process Residual Model}
+\label{sec:SGP_residual_model}
+While the identified dynamic bicycle model can accurately capture the core dynamics of the true model race car, it does not perfectly represent reality due to unmodeled physical effects and simplifications. To overcome this, we seek to learn the unmodeled effects from dynamical data of the real system. \acrlong{gpr} has proven a successful non-parametric technique for this application \cite{learning_based_mpc_autonomous_racing,learning_based_robot_path_tracking,gaussian_process_mpc_drones,gaussian_process_quadrotor_backflipping}. In this section, we provide the theoretical background for understanding the core elements of \acrshort{gpr}, before introducing a sparsification technique to enhance computational efficiency, which is critical for real-time applications. Finally, we bridge the gap, and introduce the concrete application thereof for learning the residual dynamics of the model race car.
+
+\subsection{Background}
+\label{sec:gp_background}
+Consider a standard regression problem with the dataset $\mathcal{D} = \{\mathbf{Z}\in \mathbb{R}^{N \times n_z}, \mathbf{y} \in \mathbb{R}^N\}$, where each input $\mathbf{z}_i \in \mathbb{R}^{n_z}$ is associated with an output $y_i \in \mathbb{R}$. The outputs are generated by an unknown latent function $f: \mathbb{R}^{n_z} \rightarrow \mathbb{R}$ with additive Gaussian noise:
+\begin{align}
+    y_i = f(\mathbf{z}_i) + \epsilon_i, \quad \epsilon_i \sim \mathcal{N}(0, \sigma_n^2). \nonumber
+\end{align}
+The objective is to predict the function value at a new input $\mathbf{z}^*$, i.e., estimate $y^* = f(\mathbf{z}^*)$.
+
+\paragraph{Gaussian Processes}
+A \acrfull{gp} is defined as a collection of random variables, any finite subset of which is jointly Gaussian distributed \cite{gaussian_process_regression}. This implies that for any finite set of inputs $\{\mathbf{z}_i\}$, the corresponding function values $\{f(\mathbf{z}_i)\}$ follow a joint Gaussian distribution. A \acrshort{gp} is uniquely specified by its mean and covariance functions. Assuming a zero mean \acrshort{gp} for simplicity, we have:
+\begin{align}
+    f(\mathbf{z}) \sim \mathcal{GP}(0, k(\mathbf{z}, \mathbf{z}')), \nonumber
+\end{align}
+where the covariance function $k(\mathbf{z}, \mathbf{z}')$ captures the similarity between inputs.
+
+\paragraph{Squared Exponential Kernel}
+Assuming smoothness of the function to be learned, the squared exponential kernel is a common choice in learning the dynamics of physical systems \cite{gaussian_process_quadrotor_backflipping,learning_based_mpc_autonomous_racing,learning_based_robot_path_tracking,gaussian_process_mpc_drones}:
+\begin{align}
+    k_{\text{SE}}(\mathbf{z}, \mathbf{z}') = \sigma_f^2 \exp\left(-\frac{1}{2} (\mathbf{z} - \mathbf{z}')^\top \mathbf{L}^{-2} (\mathbf{z} - \mathbf{z}')\right), \nonumber
+\end{align}
+where $\mathbf{L} = \operatorname{diag}(l_1, \dots, l_{n_z})$ contains the length-scales $l_i$, and $\sigma_f^2$ is the signal variance. The length-scales determine how quickly the correlation between points decays with distance, while the signal variance controls the variability of the function values \cite{gaussian_process_regression}.
+
+\paragraph{Posterior Prediction}
+Given the training data $\mathcal{D}$ and a new input $\mathbf{z}^*$, the joint distribution of the training outputs $\mathbf{y}$ and the function value $f^*$ at $\mathbf{z}^*$ is Gaussian:
+\begin{align}
+    \begin{bmatrix}
+    \mathbf{y} \\
+    f^*
+    \end{bmatrix}
+    \sim \mathcal{N}\left(
+    \mathbf{0},
+    \begin{bmatrix}
+    \mathbf{K}_{\mathbf{Z}\mathbf{Z}} + \sigma_n^2 \mathbf{I} & \mathbf{k}_{\mathbf{Z}\mathbf{z}^*} \\
+    \mathbf{k}_{\mathbf{z}^*\mathbf{Z}} & k(\mathbf{z}^*, \mathbf{z}^*)
+    \end{bmatrix}
+    \right), \nonumber
+\end{align}
+where $\mathbf{K}_{\mathbf{Z}\mathbf{Z}} \in \mathbb{R}^{N \times N}$ is the covariance matrix between training inputs, with elements $[\mathbf{K}_{\mathbf{Z}\mathbf{Z}}]_{ij} = k(\mathbf{z}_i, \mathbf{z}_j)$. Furthermore, $\mathbf{k}_{\mathbf{Z}\mathbf{z}^*} \in \mathbb{R}^{N \times 1}$ is the covariance vector between training inputs and the test input, defined as $\mathbf{k}_{\mathbf{Z}\mathbf{z}^*} = [k(\mathbf{z}_1, \mathbf{z}^*), \dots, k(\mathbf{z}_N, \mathbf{z}^*)]^\top$
+
+The posterior distribution of $f^*$ given the data is then:
+\begin{align}
+    f^* | \mathcal{D}, \mathbf{z}^* \sim \mathcal{N}\left(\mu_*, \sigma_*^2\right), \nonumber
+\end{align}
+where
+\begin{align}
+    \mu_* &= \mathbf{k}_{\mathbf{z}^*\mathbf{Z}} \left( \mathbf{K}_{\mathbf{Z}\mathbf{Z}} + \sigma_n^2 \mathbf{I} \right)^{-1} \mathbf{y}, \nonumber \\
+    \sigma_*^2 &= k(\mathbf{z}^*, \mathbf{z}^*) - \mathbf{k}_{\mathbf{z}^*\mathbf{Z}} \left( \mathbf{K}_{\mathbf{Z}\mathbf{Z}} + \sigma_n^2 \mathbf{I} \right)^{-1} \mathbf{k}_{\mathbf{Z}\mathbf{z}^*}. \nonumber
+\end{align}
+
+\paragraph{Hyperparameter Optimization}
+The predictive performance of \acrshort{gpr} crucially depends on the hyperparameters of the kernel, such as $\sigma_f^2$, $\sigma_n^2$, and $\mathbf{L}$. A common approach to specify these hyperparameters is given by maximum-likelihood estimation, i.e. optimizing the parameters to maximize the probability of observing the data:
+\begin{align}
+    \boldsymbol{\theta}^* = \arg\max_{\boldsymbol{\theta}} \ p(\mathbf{y} \mid \mathbf{Z}, \boldsymbol{\theta}). \nonumber
+\end{align}
+
+\paragraph{Sparsification}
+Predictions with \acrlong{gpr} are of computational complexity $\mathcal{O}(N^2)$, making it computationally expensive for large datasets and challenging for real-time applications \cite{sparse_gaussian_process_regression}. To address this, a class of sparse \acrshort{gpr} methods introduces a smaller set of $M \ll N$ inducing inputs $\mathbf{Z}_u \in \mathbb{R}^{M \times n_z}$ and their corresponding latent variables $\mathbf{f}_u = f(\mathbf{Z}_u)$ \cite{gaussian_process_regression_approximation}. These methods assume that the training latent variables $\mathbf{f}$ and a test latent variable $f^*$ are conditionally independent given $\mathbf{f}_u$.
+
+The Fully Independent Training Conditional (FITC) approximation \cite{sparse_gaussian_process_regression} further assumes conditional independence of all the training points given the inducing points, such that the covariance of $p(\mathbf{f} \mid \mathbf{f}_u)$ degenerates to a diagonal matrix, leading to significant computational savings. Under FITC, the posterior mean and variance are approximated as \cite{gaussian_process_regression_approximation}:
+\begin{align}
+    \mu_* &= \mathbf{k}_{\mathbf{z}^*\mathbf{Z}_u} \boldsymbol{\Sigma} \mathbf{K}_{\mathbf{Z}_u\mathbf{Z}} \boldsymbol{\Lambda}^{-1} \mathbf{y}, \nonumber \\
+    \sigma_*^2 &= k(\mathbf{z}^*, \mathbf{z}^*) - \mathbf{Q}_{\mathbf{z}^*\mathbf{z}^*} + \mathbf{k}_{\mathbf{z}^*\mathbf{Z}_u} \boldsymbol{\Sigma} \mathbf{k}_{\mathbf{Z}_u\mathbf{z}^*}, \nonumber
+\end{align}
+with
+\begin{align}
+    \mathbf{Q}_{\mathbf{A}\mathbf{B}} &= \mathbf{K}_{\mathbf{A}\mathbf{Z}_u} \mathbf{K}_{\mathbf{Z}_u\mathbf{Z}_u}^{-1} \mathbf{K}_{\mathbf{Z}_u\mathbf{B}}, \nonumber \\
+    \boldsymbol{\Lambda} &= \operatorname{diag}\left( \mathbf{K}_{\mathbf{Z}\mathbf{Z}} - \mathbf{Q}_{\mathbf{Z}\mathbf{Z}} \right) + \sigma_n^2 \mathbf{I}, \nonumber \\
+    \boldsymbol{\Sigma} &= \left( \mathbf{K}_{\mathbf{Z}_u\mathbf{Z}_u} + \mathbf{K}_{\mathbf{Z}_u\mathbf{Z}} \boldsymbol{\Lambda}^{-1} \mathbf{K}_{\mathbf{Z}\mathbf{Z}_u} \right)^{-1}. \nonumber
+\end{align}
+Here, $\mathbf{K}_{\mathbf{A}\mathbf{B}}$ denotes the covariance matrix between sets $\mathbf{A}$ and $\mathbf{B}$. Moreover, $\mathbf{Q}_{\mathbf{A}\mathbf{B}}$ represents the low-rank approximation of the covariance between inputs $\mathbf{A}$ and $\mathbf{B}$ using the inducing points $\mathbf{Z}_u$, resulting from independence.
+
+This sparsification approach reduces the computational complexity to $\mathcal{O}(NM^2)$ for training and $\mathcal{O}(M^2)$ for prediction, facilitating usage in real-time applications.
+
+\subsection{Application}
+\label{sec:gp_application}
+To enable the residual dynamics learning of the model race car, and facilitate efficient real-time application, we have implemented a custom C++ sparse \acrshort{gp} framework, tailored to our specific use-case. Similar to \cite{cautious_model_predictive_control,learning_based_mpc_autonomous_racing,gaussian_process_mpc_drones}, we assume the kinematic equations of motion to be sufficiently accurate, and only learn a residual model for the dynamic states. We model each of the three residual states as a separate \acrshort{gp}, assuming independence between them. Furthermore, we assume the residual dynamics to be independent of the vehicle's pose in the state space \cite{learning_based_mpc_autonomous_racing}, such that the \acrshort{gp}'s input depends only on the dynamic states, and the control inputs to the system. Thus, we find the hybrid dynamical system model, as introduced in Definition~\ref{def:hybrid_dynamical_system}:
+\begin{align*}
+    \mathbf{f}(\mathbf{x}_k,\mathbf{u}_k) &= \mathbf{f}_n(\mathbf{x}_k,\mathbf{u}_k,\boldsymbol{\theta}) + \mathbf{f}_l(\mathbf{x}_k,\mathbf{u}_k), \\
+    \text{with} \quad \mathbf{f}_l(\mathbf{x}_k,\mathbf{u}_k) &= \mathbf{B}_y\boldsymbol{\mu}_\ast(\mathbf{z}_k),\ \text{and} \quad\mathbf{z}_k = \mathbf{B}_z[\mathbf{x}^{\top}_k,\mathbf{u}^{\top}_k]^{\top}.
+\end{align*}
+Here, $\mathbf{B}_y=[\mathbf{0}_{3\times7},\mathbf{I}_{3\times2},\mathbf{0}_{3\times3},1]^\top$ maps the sparse \acrshort{gp} output to the dynamical states in $\mathbf{x}$, and similarly, $\mathbf{B}_z$ extracts the relevant input data. To ensure real-time feasibility of the model in control applications, we use a training data set of fixed size $N=300$, that is determined offline, as detailed below. We furthermore use a set of $M=15$ inducing inputs, that are updated online, and spaced equally along the \acrshort{mpc}'s previous solution trajectory, as done in \cite{learning_based_mpc_autonomous_racing}. The hyperparameters of the \acrshort{gp} are optimized offline through maximum likelihood estimation on the training data set.
+
+\paragraph{Data Set Generation} We generate the training data set from the recorded training trajectory in Section~\ref{sec:data_generation}. Therefore, we construct the residual data, according to:
+\begin{align}
+    \mathcal{D}=\{([\mathbf{x}^{\top}_k,\mathbf{u}^{\top}_k]^{\top}, \mathbf{x}_{k+1}-\mathbf{f}_n(\mathbf{x}_k,\mathbf{u}_k, \boldsymbol{\theta}))\}. \nonumber
+\end{align}
+Since this data set, however, contains approximately $9600$ data points, it is too large for real-time application. To reduce the number of data points to $N=300$, we subsample the full training data. Ensuring that the data still covers the feature space sufficiently well, we use K-means clustering to cluster the feature data into $N$ distinct clusters, and select the data point closest to every centroid as part of the sub-sampled training set.
+
+
+%%%%% Emacs-related stuff
+%%% Local Variables: 
+%%% mode: latex
+%%% TeX-master: "../../main"
+%%% End: 

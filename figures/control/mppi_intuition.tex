@@ -1,0 +1,56 @@
+\def\myscale{0.7}
+\pgfmathsetmacro{\imagescale}{\myscale*0.1}
+
+\begin{tikzpicture}[scale=\myscale, >=Stealth]
+
+    \begin{scope}[rotate=5]
+        
+        % Coordinate for vehicle position
+        \coordinate (V) at (0,0);
+        % Vehicle illustration
+        \node at (V) [opacity=0.75, rotate=95] {\includegraphics[scale=\imagescale]{figures/control/car_projection_top.png}};
+        
+        % Reference Trajectory (dashed line)
+        \draw[line width=0.75mm, dashed, blue, opacity=0.8] plot [smooth, tension=1] coordinates {(V) (1.5,0) (4,0.5) (6,1.5) (8,2.5)};
+    
+        % Sample Rollouts (color coded based on performance)
+        \foreach \i in {1,...,5} {
+            \pgfmathsetmacro{\colorfactor}{20 * \i} % Color gradient from red (low performance) to green (high performance)
+            \pgfmathsetmacro{\randshiftone}{0.05 * rand} 
+            \pgfmathsetmacro{\randshifttwo}{0.1 * rand} % 
+            \pgfmathsetmacro{\randshiftthree}{0.15 * rand} % 
+            \pgfmathsetmacro{\randshiftfour}{0.2 * rand} % 
+            \draw[opacity=0.4 + 0.05*\i, color=red!\colorfactor!green] plot [smooth, tension=1] coordinates {
+                (V)
+                (1.5, 0 + \i * 0.1 + \randshiftone)
+                (4, 0.5 + \i * 0.15 + \randshifttwo)
+                (6, 1.5 + \i * 0.25 + \randshiftthree)
+                (8, 2.5 + \i * 0.4 + \randshiftfour)
+            };
+        }
+        \foreach \i in {1,...,5} {
+            \pgfmathsetmacro{\colorfactor}{20 * \i} % Color gradient from red (low performance) to green (high performance)
+            \pgfmathsetmacro{\randshiftone}{0.05 * rand} 
+            \pgfmathsetmacro{\randshifttwo}{0.1 * rand} % 
+            \pgfmathsetmacro{\randshiftthree}{0.15 * rand} % 
+            \pgfmathsetmacro{\randshiftfour}{0.2 * rand} % 
+            \draw[opacity=0.4 + 0.05*\i, color=red!\colorfactor!green] plot [smooth, tension=1] coordinates {
+                (V)
+                (1.5, 0 - \i * 0.1 - \randshiftone)
+                (4, 0.5 - \i * 0.15 - \randshifttwo)
+                (6, 1.5 - \i * 0.25 - \randshiftthree)
+                (8, 2.5 - \i * 0.4 - \randshiftfour)
+            };
+        }
+    
+        % Optimal Trajectory (performance-weighted average)
+        \draw[line width=1mm, green!70!black, opacity=0.6] plot [smooth, tension=1] coordinates {
+            (V)
+            (1.5, 0.15)
+            (4, 0.6)
+            (6, 1.65)
+            (8, 2.7)
+        };
+    \end{scope}
+
+\end{tikzpicture}

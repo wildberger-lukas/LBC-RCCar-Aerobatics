@@ -1,0 +1,121 @@
+
+\begin{tikzpicture}
+    % Define lengths
+    \def\lr{3.0} % Length to rear axle
+    \def\lf{4.0} % Length to front axle
+    \def\wheelwidth{0.4} % Width of the wheels
+    \def\wheellength{1.0} % Length of the wheels
+    \def\steerangle{30} % Steering angle for front wheel
+    \def\forcecolor{blue!70!black} % Color for force vectors
+    \def\velocitycolor{red!70!black} % Color for velocity vectors
+    \def\arcanglecolor{green!70!black} % Color for steering and slip 
+    \def\slipangle{25} % Slip angle for rear wheel
+
+    % World frame (W)
+    \coordinate (W) at (0, 0);
+    
+    % Vehicle frame (V)
+    \coordinate (V) at (4, 3);
+    
+    % Draw World Frame Axes
+    \draw[->, thick, red] (W) -- ++(1, 0) node[anchor=north east] {$X_W$};
+    \draw[->, thick, green] (W) -- ++(0, 1) node[anchor=south west] {$Y_W$};
+    \draw[thick, blue] (W) circle (0.1);
+    \draw[thick, blue, fill=blue] (W) circle (0.02) node[anchor=south east] {$Z_W$};
+    \node at ($(W) + (-0.3,-0.3)$) {\{W\}};
+
+    \begin{scope}[rotate around={10:(V)}]
+        
+        % Draw dynamic bicycle body
+        \draw[thick, black] (V) -- ++(-\lr, 0);
+        \draw[thick, black] (V) -- ++(\lf, 0);
+    
+        % Draw COM symbol
+        \begin{scope}[opacity=0.5]
+          % Draw the circle
+          \draw[thick] (V) circle (0.2);
+          
+          % Fill two opposing quarters
+          \fill[black] (V) -- ++(0.2,0) arc[start angle=0, end angle=90, radius=0.2] -- cycle;
+          \fill[black] (V) -- ++(-0.2,0) arc[start angle=180, end angle=270, radius=0.2] -- cycle;
+        \end{scope}
+    
+        % Draw rear wheel
+        \coordinate (rear) at ($(V) + (-\lr, 0)$);
+        \draw[thick, black, fill=gray!20] ($(rear) + (-\wheellength/2, -\wheelwidth/2)$) rectangle ++(\wheellength, \wheelwidth);
+    
+        % Draw front wheel
+        \coordinate (front) at ($(V) + (\lf, 0)$);
+        \begin{scope}[rotate around={\steerangle:(front)}]
+            \draw[thick, black, fill=gray!20] ($(front) + (-\wheellength/2, -\wheelwidth/2)$) rectangle ++(\wheellength, \wheelwidth);
+        \end{scope}
+    
+        % Draw dashed lines to illustrate lengths
+        \draw[dashed, thick] (rear) -- ++(0, -2.0);
+        \draw[dashed, thick] (V) -- ++(0, -2.0);
+        \draw[dashed, thick] (front) -- ++(0, -2.0);
+        % Draw lines to mark l_r and l_f
+        \draw[|-|, thick] ($(rear) + (0, -2.2)$) -- node[fill=white] {$l_r$} ($(V) + (0, -2.2)$);
+        \draw[|-|, thick] ($(V) + (0, -2.2)$) -- node[fill=white] {$l_f$} ($(front) + (0, -2.2)$);
+    
+        % Draw dashed lines to denote steering angle
+        \begin{scope}[rotate around={\steerangle:(front)}] 
+            \draw[dashed, thick] (front) -- ++(2.0, 0);
+        \end{scope}
+        \draw[dashed, thick] (front) -- ++(2.0, 0);
+    
+        % Draw force vectors
+        % Longitudinal force at rear wheel (starting at the rear edge of the tire)
+        \draw[->, thick, \forcecolor] ($(rear) - (\wheellength/2, 0) - (1.0,0)$) -- ++(1.0, 0) node[near start, anchor=north] {$F_{x,r}$};
+        
+        % Longitudinal force at front wheel (starting at the front edge of the tire)
+        \begin{scope}[rotate around={\steerangle:(front)}]
+            \draw[->, thick, \forcecolor] ($(front) - (\wheellength/2, 0) - (1.0, 0)$) -- ++(1.0, 0) node[near start, anchor=north] {$F_{x,f}$};
+        \end{scope}
+    
+        % Lateral force at rear wheel (starting at the top edge of the tire)
+        \draw[->, thick, \forcecolor] ($(rear) + (0, \wheelwidth/2)$) -- ++(0, 1.0) node[near end, anchor=south west] {$F_{y,r}$};
+    
+        % Lateral force at front wheel (starting at the top edge of the tire)
+        \begin{scope}[rotate around={\steerangle:(front)}]
+            \draw[->, thick, \forcecolor] ($(front) + (0, \wheelwidth/2)$) -- ++(0, 1.0) node[near end, anchor=south east] {$F_{y,f}$};
+        \end{scope}
+
+        % Resistive force
+        \draw[->, thick, \forcecolor] ($(V) + (-0.5, -0.5)$) -- ++(1.0,0.0) node[midway, anchor=north] {$F_{fr}$};
+    
+        % Draw velocity vectors
+        % Velocity at rear wheel (angled according to slip angle)
+        \begin{scope}[rotate around={\slipangle:(rear)}]
+            \draw[->, thick, \velocitycolor] (rear) -- ++(1.5, 0);
+        \end{scope}
+    
+        % Velocity at front wheel (angled according to steering and slip angle)
+        \begin{scope}[rotate around={\steerangle + \slipangle:(front)}]
+            \draw[->, thick, \velocitycolor] (front) -- ++(1.5, 0);
+        \end{scope}
+    
+        % Draw arcs to represent the steering angle and slip angles
+        % Steering angle arc at front wheel
+        \draw[thick, \arcanglecolor, ->] (front) ++(1.0, 0) arc[start angle=0, end angle=\steerangle, radius=1.0] node[midway, anchor=west] {$\delta$};
+    
+        % Slip angle arc at rear wheel
+        \draw[thick, \arcanglecolor, ->] (rear) ++(1.0, 0) arc[start angle=0, end angle=\slipangle, radius=1.0] node[midway, anchor=west] {$\alpha_r$};
+    
+        % Slip angle arc at front wheel (from steered wheel to velocity vector)
+        \begin{scope}[rotate around={\steerangle:(front)}]
+            \draw[thick, \arcanglecolor, ->] (front) ++(1.1, 0) arc[start angle=0, end angle=\slipangle, radius=1.1] node[midway, anchor=south west] {$\alpha_f$};
+        \end{scope}
+    
+        % Draw vehicle velocity vector at COM
+        \draw[->, thick, \velocitycolor] (V) -- ++(2.0, 0.0) node[near end, anchor=north] {{${^Vv_{V,x}}$}};
+        \draw[->, thick, \velocitycolor] (V) -- ++(0.0, 1.0) node[near end, anchor=east] {{${^Vv_{V,y}}$}};
+        \draw[->, thick, \velocitycolor] (V) -- ++(2.0, 1.0) node[near end, anchor=south] {{${^V\mathbf{v}_{V}}$}};;
+        
+    
+        % Draw angular velocity vector at COM
+        \draw[->, thick, \velocitycolor] (V) ++(1.0, 1.5) arc[start angle=45, end angle=135, radius=1.5] node[midway, anchor=south] {${^V\omega_{V,z}}$};
+        
+    \end{scope}
+    
+\end{tikzpicture}

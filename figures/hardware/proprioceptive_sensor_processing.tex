@@ -1,0 +1,32 @@
+\begin{tikzpicture}[scale=2]
+
+    % Integrate pcb node
+    \node[anchor=center, scale=0.1, opacity=0.5] at (0,0) {\includegraphics[angle=0]{figures/hardware/imu_pcb.png}};
+
+    % Define colors
+    \definecolor{red}{RGB}{255, 0, 0}
+    \definecolor{blue}{RGB}{0, 0, 255}
+    \definecolor{orange}{RGB}{255, 165, 0}
+    \definecolor{green}{RGB}{0, 128, 0}
+
+    % Draw the boxes around components
+    \draw[fill=red, fill opacity=0.3] (-0.27,0.04) rectangle (0.32, 0.62);
+    \node[anchor=west] at (1.5, 0.33) {\small STM32};
+    \draw[-, thick] (0.32, 0.33) -- (1.5, 0.33);
+
+    \draw[fill=blue, fill opacity=0.3] (0.0, 1.02) rectangle (0.24, 1.4);
+    \node[anchor=west] at (1.5, 1.21) {\small BMI088 IMU};
+    \draw[-, thick] (0.24, 1.21) -- (1.5, 1.21);
+
+    \draw[fill=orange, fill opacity=0.3] (-1.3, 0.4) rectangle (-0.9, 1.15);
+    \draw[fill=orange, fill opacity=0.3] (0.9, 0.4) rectangle (1.3, 1.15);
+    \draw[fill=orange, fill opacity=0.3] (-1.3, -1.0) rectangle (-0.9, -0.25);
+    \draw[fill=orange, fill opacity=0.3] (0.9, -1.0) rectangle (1.3, -0.25);
+    \node[anchor=west] at (1.5, -0.6) {\small \parbox{4cm}{Wheel Encoder\\ (Quadrature Interface)}};
+    \draw[-, thick] (1.3, -0.6) -- (1.5, -0.6);
+
+    \draw[fill=green, fill opacity=0.3] (-1.3,-0.25) rectangle (-0.9,0.4);
+    \node[anchor=east] at (-1.8, 0.1) {\small UART Interface};
+    \draw[-, thick] (-1.3, 0.1) -- (-1.8, 0.1);
+
+\end{tikzpicture}

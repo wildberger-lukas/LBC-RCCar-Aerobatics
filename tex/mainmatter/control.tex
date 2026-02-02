@@ -1,0 +1,345 @@
+\chapter{Control}
+\label{sec:control}
+In this chapter, we present a two-level hierarchical approach for controlling the model race car. First, we offline optimize a trajectory to follow a specified geometric path while ensuring feasibility with respect to the nominal dynamics. Second, we track the optimized reference trajectory online using a \acrfull{mppi} tracking control formulation that employs the full hybrid system model. This twofold approach reduces the complexity of the online control task by simplifying it to a tracking control problem.
+
+In Section~\ref{sec:trajectory_optimization}, we describe the employed trajectory optimization scheme based on open-loop \acrfull{mpcc}. We begin by introducing the core concepts of \acrshort{mpcc} and then detailing its concrete adaption to trajectory optimization. Afterwards, in Section~\ref{sec:mppi_tracking_control}, we outline the developed \acrshort{mppi} tracking control scheme. We start by presenting the fundamental concepts of the \acrshort{mppi} framework, motivating the need for extensions targeting sample efficiency, and control smoothness. Finally, in Section~\ref{sec:control_formulation}, we present the final \acrshort{mppi} tracking control scheme that jointly addresses both sample efficiency and control smoothness.
+
+\section{Trajectory Optimization}
+\label{sec:trajectory_optimization}
+The central objective of the developed trajectory optimization approach is to generate a reference trajectory for the model race car
+\begin{align}
+    \mathcal{T}^{\text{ref}} = \{(\mathbf{x}_k, \mathbf{u}_k)\}_{k=0}^{N_{\text{ref}}},
+\end{align}
+that fulfills two key requirements: Firstly, it closely follows a predefined geometric path, and secondly, it remains feasible within the constraints of the nominal system dynamics. Feasibility here means that the states and inputs must lie within admissible sets and satisfy the system’s nominal state transition function, defined as $\mathbf{x}_{k+1} = \mathbf{f}_n(\mathbf{x}_k,\mathbf{u}_k,\boldsymbol{\theta}_{\text{opt}})$. Rather than optimizing the entire trajectory globally, we approach the problem by performing a sequence of local optimizations along smaller path segments. Therefore, we solve the trajectory optimization problem in an open-loop receding horizon fashion. Thus, we optimize a small sub-trajectory, store the initial solution, and shift the optimization horizon forward along the path. While this approach significantly simplifies the trajectory optimization problem, it loses the notion of global optimality of the trajectory. \Acrfull{mpcc} \cite{model_predictive_contouring_control_base}, a receding horizon strategy designed to navigate geometric paths efficiently, presents a natural choice to this task and has been successfully applied in a series of autonomous racing contexts \cite{optimization_based_system_identification,learning_based_mpc_autonomous_racing,optimization_based_autonomous_racing,model_predictive_contouring_control_quadrotor}. 
+
+\subsection{Model Predictive Contouring Control}
+\label{sec:model_predictive_contouring_control}
+Consider an arbitrary continuously differentiable geometric path ${^W\mathbf{p}^d_V(s)}$ representing the model race car's position, parameterized by arc length $s$ \cite{model_predictive_contouring_control_base}:
+\begin{align*}
+    {^W\mathbf{p}^d_V(s)} 
+        = 
+        \begin{bmatrix}
+            {^Wx^d_V(s)} \\
+            {^Wy^d_V(s)}
+        \end{bmatrix} \in \mathbb{R}^2, \quad s\in[0,s_{\text{max}}].
+\end{align*}
+The path’s angle $\phi(s)$, illustrated in Figure~\ref{fig:contouring_control}, results from basic geometry:
+\begin{align*}
+    {^W\phi^d_V(s)} = \arctan\left(\frac{\nabla{^Wy^d_V(s)}}{\nabla{^Wx^d_V(s)}}\right).
+\end{align*}
+The objective is to steer the model race car’s state $\mathbf{x}$ along the path, which formally translates to minimizing the lateral distance to ${^W\mathbf{p}^d_V(s^\ast)}$ (see Figure~\ref{fig:contouring_control}). Here, $s^\ast=\argmin_{s\in[0,s_{\text{max}}]}\|{^W\mathbf{p}^d_V(s)}-{^W\mathbf{p}_V}\|$ denotes the path position closest to the vehicle. Since solving for $s^\ast$ poses an optimization problem itself, directly integrating this into a higher-level optimization of the vehicle state sequence $\mathbf{x}$ becomes intractable.
+
+To address this, \acrshort{mpcc} augments the true vehicle state $\mathbf{x}_k$ and input $\mathbf{u}_k$ with an additional state $s_k\in[0,s_{\text{max}}]$ and virtual input $\nu_k > 0$:
+\begin{align*}
+    \mathbf{x}^{\text{MPCC}}_k &= [\mathbf{x}^\top_k, s_k]^\top, \\
+    \mathbf{u}^{\text{MPCC}}_k &= [\mathbf{u}^\top_k, \nu_k]^\top.
+\end{align*}
+Here, $s_k$ represents the path position, and $\nu_k$ controls path progress, such that $s_{k+1} = s_k + \nu_k$. \Acrlong{mpcc} approximates minimizing the lateral distance to ${^W\mathbf{p}^d_V(s^\ast)}$ by using the distance to ${^W\mathbf{p}^d_V(s_k)}$ instead, defining the contouring error $\epsilon^c(\mathbf{x}^{\text{MPCC}}_k)$, as shown in Figure~\ref{fig:contouring_control}:
+\begin{align*}
+    \epsilon^c(\mathbf{x}^{\text{MPCC}}_k) = \sin(\phi(s_k))({^Wx_V}-{^Wx^d_V(s_k)}) - \cos(\phi(s_k))({^Wy_V}-{^Wy^d_V(s_k)}).
+\end{align*}
+When $s_k=s^\ast$, this approximation aligns with the true lateral deviation. Hence, ensuring validity of the approximation, an additional lag error term $\epsilon^l(\mathbf{x}^{\text{MPCC}}_k)$ penalizes the offset between $s_k$ and $s^\ast$:
+\begin{align*}
+    \epsilon^l(\mathbf{x}^{\text{MPCC}}_k) = -\cos(\phi(s_k))({^Wx_V}-{^Wx^d_V(s_k)}) - \sin(\phi(s_k))({^Wy_V}-{^Wy^d_V(s_k)}).
+\end{align*}
+By combining both terms in the cost function, \acrshort{mpcc} minimizes the distance to the path while ensuring the approximation remains valid. To simultaneously maximize progress along the path, an additional progress penalty is added to the cost, resulting in the final base \acrshort{mpcc} cost
+\begin{align*}
+    J^{\text{MPCC}} = \sum_{k=0}^{N-1} 
+        \left( 
+            \begin{bmatrix}
+                \epsilon^c(\mathbf{x}^{\text{MPCC}}_{k+1}) \\
+                \epsilon^l(\mathbf{x}^{\text{MPCC}}_{k+1})
+            \end{bmatrix}^\top
+            \begin{bmatrix}
+                q_c & 0 \\
+                0 & q_l
+            \end{bmatrix}
+            \begin{bmatrix}
+                \epsilon^c(\mathbf{x}^{\text{MPCC}}_{k+1}) \\
+                \epsilon^l(\mathbf{x}^{\text{MPCC}}_{k+1})
+            \end{bmatrix}
+            - q_s s_{k+1}
+        \right),
+\end{align*}
+where $q_c, q_l, q_s > 0$ are the cost parameters, balancing the objectives. For conciseness, we presented only the planar \acrshort{mpcc} scheme as proposed in \cite{model_predictive_contouring_control_base} here. Extensions to three-dimensional paths exist, for which we refer the reader to \cite{model_predictice_contouring_control_3d, model_predictive_contouring_control_quadrotor}.
+    
+\begin{figure}[tb]
+    \centering
+    \includestandalone{figures/control/contouring_control}
+    \caption[Overview of contouring and lag error.]{Illustration of the contouring and lag error. Here, $s^\ast$ denotes the true path parameter for the closest point, while $s_k$ represents the approximation thereof.}
+    \label{fig:contouring_control}
+\end{figure}
+
+
+\paragraph{Extensions to trajectory optimization} 
+To refine the reference trajectories generated by \acrshort{mpcc}, we introduce additional cost terms that enhance trajectory smoothness and improve adherence to a target velocity profile. Specifically, we penalize both the control input rate and the control input's second derivative to promote smooth controls and a smooth trajectory. Furthermore, we impose a penalty on the deviation from a target forward velocity $v_{\text{des}}$, encouraging trajectories that maintain a nominal velocity. The added cost formulation is expressed as
+\begin{align*}
+    J^{\text{TO}} = \sum_{k=0}^{N-1} 
+        \left( 
+            \begin{bmatrix}
+                \mathbf{u}_k \\
+                \Delta \mathbf{u}_k \\
+                \Delta^2 \mathbf{u}_k
+            \end{bmatrix}^\top
+            \begin{bmatrix}
+                \Lambda_u & \mathbf{0} & \mathbf{0} \\
+                \mathbf{0} & \Lambda_{\Delta u} & \mathbf{0} \\
+                \mathbf{0} & \mathbf{0} & \Lambda_{\Delta^2 u}
+            \end{bmatrix}
+            \begin{bmatrix}
+                \mathbf{u}_k \\
+                \Delta \mathbf{u}_k \\
+                \Delta^2 \mathbf{u}_k
+            \end{bmatrix}
+            + \lambda_v ({^Vv_{V,x,k+1}}-v_{\text{des}})^2
+        \right).
+\end{align*}
+Here, $\Lambda_u$, $\Lambda_{\Delta u}$, and $\Lambda_{\Delta^2 u} \in \mathbb{R}>^{2\times2}$ are positive semidefinite diagonal cost matrices that weight the control terms defined in Section~\ref{sec:actuation_interface}. Similarly, $\lambda_v > 0$ determines the relative importance of velocity adherence. We define $\Delta\mathbf{u}_k = \mathbf{u}_k - \mathbf{u}_{k-1}$ and $\Delta^2\mathbf{u}_k = \mathbf{u}_k - 2\mathbf{u}_{k-1} + \mathbf{u}_{k-2}$. Note that $\mathbf{u}_{-1}$ and  $\mathbf{u}_{-2}$ represent the optimized initial controls from the last and second-to-last optimization cycles, respectively. This ensures control smoothness not only within the current optimization horizon but also across the entire trajectory. Combining these extensions, the overall optimization problem solved at each time step is formulated as
+\begin{align}
+    \min_{\{\mathbf{X}^{\text{MPCC}}, \mathbf{U}^{\text{MPCC}}\}} &J^{\text{MPCC}} + J^{\text{TO}} \label{eq:trajectory_optimization} \\
+    \text{subject to} \quad &\mathbf{x}_{k+1} = \mathbf{f}_n(\mathbf{x}_k, \mathbf{u}_k, \boldsymbol{\theta}_{\text{opt}}), \quad s_{k+1} = s_k + \nu_k, \quad \forall k \in \mathbb{I}_{[0,N-1]},\nonumber\\
+    &\mathbf{x}_0 = \mathbf{x}_{\text{init}}, \quad s_0 = s_{\text{init}} \nonumber\\
+    &\mathbf{x}_k \in \mathcal{X}, \quad s_k \in [0, s_{\text{max}}], \quad \forall k \in \mathbb{I}_{[0,N]}, \nonumber\\
+    &\mathbf{u}_k \in \mathcal{U}, \quad \nu_k > 0, \quad \forall k \in \mathbb{I}_{[0,N-1]}. \nonumber
+\end{align}
+
+\subsection{Implementation}
+\label{sec:trajectory_optimization_implementation}
+To enable trajectory optimization for the model race car platform, we implemented a custom C++ framework based on the open-loop \acrshort{mpcc} scheme introduced before. This framework comprises two key components: a representation of the path to track and the open-loop \acrshort{mpcc} trajectory optimizer that utilizes this path representation.
+
+We define a path ${^W\mathbf{p}^d_V(s)}$ as an arbitrary sequence of waypoints $\{({^W{x}^d_{V,i}}, {^W{y}^d_{V,i}})\}$. By iteratively fitting a cubic spline to these waypoints, we generate a smoothly interpolated, pathlength-parameterized path. Although we provide waypoint generators for simple circular, figure-eight, and lemniscate trajectories, the path representation is compatible with arbitrary waypoints.
+
+The trajectory optimizer solves the optimization problem defined in Equation~\ref{eq:trajectory_optimization} iteratively in an open-loop manner. Unlike standard \acrshort{mpc} closed-loop control, where the optimization is initialized with the system's current state and the first control input is applied to the system, our open-loop scheme initializes the optimization with the first state resulting from the previous iteration's state transition due to the last optimal control. The first optimized control input and the resulting next state are appended to the reference trajectory. This process repeats until the entire path is traversed, resulting in the final feasible reference trajectory $\mathcal{T}^{\text{ref}}$. An overview of the approach is outlined in Algorithm~\ref{alg:trajectory_optimization}.
+
+\begin{algorithm}[tb]
+\caption{\acrshort{mpcc} Trajectory Optimization}
+\label{alg:trajectory_optimization}
+\begin{algorithmic}[1]
+\Statex \textbf{Input:} $\{({^W{x}^d_{V,i}}, {^W{y}^d_{V,i}})\}$
+\Statex \textbf{Output:} $\mathcal{T}^{\text{ref}}$
+\Statex 
+\Statex \textbf{Initialize:}
+\State $({^W\mathbf{p}^d_V(s)}, s_{\text{max}}) \leftarrow \texttt{fit\_spline}(\{({^W{x}^d_{V,i}}, {^W{y}^d_{V,i}})\});$
+\State $s_{\text{init}} = 0;$ 
+\State $\mathbf{x}_{\text{init}} = [{^W\mathbf{p}^d_V(s_{\text{init}})}, \texttt{to\_quat}({^W\phi^d_V(s_{\text{init}})}, \mathbf{0}, \mathbf{0})];$ \Comment{Initial path pose}
+\State $\mathcal{T}^{\text{ref}} \leftarrow \mathbf{x}_{\text{init}};$
+\State $\mathbf{u}_{-1} = \mathbf{u}_{-2} = \mathbf{0};$
+\Statex
+\While{$s_{\text{init}} < s_{\text{max}}$}
+    \State $(\mathbf{X}^{\text{MPCC}}, \mathbf{U}^{\text{MPCC}}) \leftarrow \texttt{optimize}(\mathbf{x}_{\text{init}}, s_{\text{init}});$ \Comment{Equation~\ref{eq:trajectory_optimization}}
+    \State $\mathcal{T}^{\text{ref}} \leftarrow (\mathbf{x}_{1}, \mathbf{u}_{0});$ \Comment{Append to reference}
+    \State $\mathbf{x}_{\text{init}} = \mathbf{x}_{1};$ \Comment{Initial state for next iteration}
+    \State $s_{\text{init}} = \texttt{project\_on\_path}(\mathbf{x}_{\text{init}});$ \Comment{Closest point on path}
+    \State $\mathbf{u}_{-2} = \mathbf{u}_{-1};$
+    \State $\mathbf{u}_{-1} = \mathbf{u}_{0};$
+\EndWhile
+\Statex
+\State \texttt{return} $\mathcal{T}^{\text{ref}}$
+\end{algorithmic}
+\end{algorithm}
+
+
+\section{Model Predictive Path Integral Tracking Control}
+\label{sec:mppi_tracking_control}
+To achieve efficient online tracking of the reference trajectory $\mathcal{T}^{\text{ref}}$ with the model race car, we develop a specialized control formulation based on the \acrfull{mppi} control framework \cite{mppi_fundamental_paper}. Unlike traditional \acrshort{mpc} methods, which explicitly solve an optimization problem at each time step, \acrshort{mppi} approximates the optimal control solution through importance sampling. Therefore, \acrshort{mppi} randomly samples $R$ control sequences, and rolls them out on the system's dynamics model. In principle, the optimal controls are then obtained as a performance-weighted average of the rollouts, as schematized in Figure~\ref{fig:mppi_intuition}. This sampling-based approach allows \acrshort{mppi} to handle arbitrary dynamics and complex cost functions without requiring gradient information. This characteristic renders it particularly effective for tasks involving nonlinear or switching dynamics, such as aerobatic maneuvers.
+
+However, the sampling nature of \acrshort{mppi} control introduces two primary challenges:
+\begin{enumerate}
+    \item \textbf{Sample Efficiency:} The performance of \acrshort{mppi} is highly dependent on the choice of the sampling distribution. Achieving accurate results often necessitates a large number of samples, which can be challenging in real-time applications.
+    \item \textbf{Control Smoothness:} Limited sample counts can result in high-frequency oscillations in the control inputs. This negatively affects control smoothness and stability, posing challenges for real-time applications with constrained computational resources.
+\end{enumerate}
+
+To address these issues, we present the foundational theory of \acrshort{mppi} in Section~\ref{sec:mppi} \cite{mppi_fundamental_paper,mppi_refinement_paper}. Subsequently, we introduce two key extensions: adaptive importance sampling to enhance sample efficiency \cite{mppi_adaptive_importance_sampling}, and sampling in the control rate space to improve control smoothness \cite{mppi_smoothing}. Finally, in Section~\ref{sec:control_formulation}, we integrate both extensions into a unified \acrshort{mppi}-based trajectory tracking controller, leveraging the reference trajectory to warm-start the sampling distribution.
+
+\begin{figure}[tb]
+    \centering
+    \includestandalone{figures/control/mppi_intuition}
+    \caption[\acrfull{mppi} control intuition]{Intuition behind the \acrfull{mppi} control formulation. The blue line represents the reference trajectory. Thin lines show $R=10$ sample rollouts, where red indicates high-cost and green indicates low-cost trajectories. The thick green line depicts the optimal trajectory, derived from a performance-weighted average of the sample rollouts.}
+    \label{fig:mppi_intuition}
+\end{figure}
+
+\subsection{Model Predictive Path Integral Control}
+\label{sec:mppi}
+The \acrshort{mppi} framework aims to approximate the optimal control distribution that, in expectation, leads to optimal system behavior \cite{mppi_refinement_paper}. We model each true input $\mathbf{v}_k$ at time step $k$ as a perturbation around the desired control input $\mathbf{u}_k$:
+\begin{align}
+    \mathbf{v}_k \sim \mathcal{N}(\mathbf{u}_k, \boldsymbol{\Sigma}). \label{eq:mppi_sampling_dist}
+\end{align}
+Over a control horizon of $N$ time steps, the control sequence $\mathbf{V}$ follows the distribution $\mathbb{Q}_{\mathbf{U},\boldsymbol{\Sigma}}$, parameterized by the desired trajectory $\mathbf{U}$ and noise covariance $\boldsymbol{\Sigma}$. Its corresponding \acrfull{pdf} is
+\begin{align}
+    q(\mathbf{V}|\mathbf{U},\boldsymbol{\Sigma}) = Z^{-N} \exp\left(-\frac{1}{2} \sum_{k=0}^{N-1} (\mathbf{v}_k - \mathbf{u}_k)^\top \boldsymbol{\Sigma}^{-1} (\mathbf{v}_k - \mathbf{u}_k)\right), \nonumber
+\end{align}
+where $Z = \sqrt{(2\pi)^{n_u} |\boldsymbol{\Sigma}|}$. Additionally, we define a base distribution, $\mathbb{P}$, representing the control sequences $\mathbf{V}$ centered around a nominal control trajectory $\tilde{\mathbf{U}}$, with \acrshort{pdf} $p(\mathbf{V}) = q(\mathbf{V}|\tilde{\mathbf{U}}, \boldsymbol{\Sigma})$. Similar to the standard \acrshort{mpc} formulation (Equation~\ref{eq:mpc_formulation}), the objective is to find the optimal control trajectory $\mathbf{U}$ that minimizes the expected cost:
+\begin{align}
+    \mathbf{U}^{\ast} = \argmin_{\mathbf{U}} \mathbb{E}_{\mathbb{Q}_{\mathbf{U},\boldsymbol{\Sigma}}} \left[\sum_{k=0}^{N-1} l(\mathbf{x}_k, \mathbf{u}_k) + V(\mathbf{x}_N) \right]. \label{eq:mppi_objective}
+\end{align}
+The running cost $l(\mathbf{x}_k, \mathbf{u}_k)$ is defined as the sum of an arbitrary state-dependent term $c(\mathbf{x}_k)$ and a quadratic penalty on deviations from the nominal controls $\tilde{\mathbf{U}}$:
+\begin{align}
+    l(\mathbf{x}_k, \mathbf{u}_k) = c(\mathbf{x}_k) + \frac{\lambda}{2} (\mathbf{u}_k - \tilde{\mathbf{u}}_k)^\top \boldsymbol{\Sigma}^{-1} (\mathbf{u}_k - \tilde{\mathbf{u}}_k). \label{eq:mppi_cost_assumption}
+\end{align}
+Under these assumptions, the system's free energy provides a lower bound to the objective in Equation~\ref{eq:mppi_objective} \cite{mppi_refinement_paper}. Consequently, we can identify the optimal control distribution $\mathbb{Q}^{\ast}$ that achieves this bound, thereby minimizing the objective. The \acrshort{pdf} for the optimal distribution is given by \cite{mppi_refinement_paper}:
+\begin{align}
+    q^{\ast} = \frac{1}{\eta} \exp\left(-\frac{1}{\lambda} S(\mathbf{V})\right) p(\mathbf{V}). \nonumber
+\end{align}
+Here, $\eta$ denotes the normalization constant, and $S(\mathbf{V})$ represents the state cost of the trajectory resulting from rolling out the control sequence $\mathbf{V}$ according to the dynamic state transition $\mathbf{x}_{k+1} = \mathbf{f}(\mathbf{x}_k, \mathbf{v}_k)$. Knowing the optimal distribution enables a reformulation of the control problem. Instead of directly minimizing Equation~\ref{eq:mppi_objective}, we aim to align the controlled distribution $\mathbb{Q}_{\mathbf{U},\boldsymbol{\Sigma}}$ with the optimal distribution $\mathbb{Q}^{\ast}$. Therefore, we minimize the Kullback-Leibler (KL) divergence $\mathbb{D}_{\text{KL}}(\mathbb{Q}^{\ast} \| \mathbb{Q}_{\mathbf{U},\boldsymbol{\Sigma}})$, resulting in the closed-form optimal solution
+\begin{align} 
+    \mathbf{u}^{\ast}_{k} = \mathbb{E}_{\mathbb{Q}^{\ast}}[\mathbf{v}_{k}],\ \forall k \in \mathbb{I}_{[0, N-1]}. \label{eq:mppi_solution}
+\end{align}
+Since the optimal distribution $\mathbb{Q}^{\ast}$ is generally unknown, directly evaluating Equation~\ref{eq:mppi_solution} is impractical. Instead, we approximate the optimal controls via importance sampling by drawing samples from an alternate control distribution $\mathbb{Q}_{\hat{\mathbf{U}},\boldsymbol{\Sigma}}$. The optimal solution can thus be reformulated as
+\begin{align}
+    \mathbf{u}^{\ast}_{k} &= \mathbb{E}_{\mathbb{Q}_{\hat{\mathbf{U}},\boldsymbol{\Sigma}}}\left[w(\mathbf{V}) \mathbf{v}_{k}\right],\ \text{where} \label{eq:mppi_solution_is} \\
+    w(\mathbf{V}) &= \frac{1}{\eta} \exp\left(-\frac{1}{\lambda} \left( S(\mathbf{V}) + \lambda \sum_{k=0}^{N-1} (\hat{\mathbf{u}}_{k} - \tilde{\mathbf{u}}_k)^\top \boldsymbol{\Sigma}^{-1} \mathbf{v}_{k} \right)\right). \nonumber
+\end{align}
+Here, $w(\mathbf{V})$ is the importance sampling weight, effectively acting as a softmax function over the trajectories' costs. The first term represents the state cost, while the second term corresponds to the control cost.
+
+\paragraph{Practical Implementation}
+In practice, the globally optimal solution from Equation~\ref{eq:mppi_solution_is} is approximated using Monte Carlo sampling. In each iteration, $R$ random control noise sequences $\mathcal{E}^{r} = [\boldsymbol{\varepsilon}^{r}_{0}, \dots, \boldsymbol{\varepsilon}^{r}_{N-1}] \in \mathbb{R}^{N \times n_u}$ are drawn from the distribution $\boldsymbol{\varepsilon}^{r}_{k} \sim \mathcal{N}(\mathbf{0}, \boldsymbol{\Sigma})$. These noise sequences are applied to the previous iteration's optimal control sequence $\mathbf{U} = [\mathbf{u}_{0}, \dots, \mathbf{u}_{N-1}] \in \mathbb{R}^{N \times n_u}$, resulting in $R$ noisy control input sequences $\mathbf{V}^{r}=[\mathbf{v}^{r}_{0}, \dots, \mathbf{v}^{r}_{N-1}]$.
+
+Starting from the initial state $\mathbf{x}_0$, each control input sequence is rolled out using the system dynamics, generating $R$ state trajectories $\mathbf{X}^r$. The cost of each rollout is computed as
+\begin{align}
+    C_{r} = V(\mathbf{x}^{r}_N) + \sum_{k=0}^{N-1} \left( c(\mathbf{x}^{r}_{k+1}) + \gamma \mathbf{u}^{r^\top}_{k} \boldsymbol{\Sigma}^{-1} (\mathbf{v}^{r}_{k} - \mathbf{u}^{r}_{k}) \right), \nonumber
+\end{align}
+where $\gamma = \lambda (1 - \alpha)$. Here, $\alpha \in [0,1]$ is a tuning parameter that balances the penalty on control energy ($\alpha = 0$) and deviations from the previous control solution ($\alpha = 1$). Additionally, the control cost has been adjusted through the normalization of the importance sampling weight, ensuring that at least one importance sampling weight remains non-zero even when costs are poorly conditioned. For more details on practical extensions, we refer the reader to \cite{mppi_refinement_paper}. The minimal cost among all rolled-out trajectories is computed as $\rho = \min(\mathbf{C})$, resulting in the final importance sampling weights
+\begin{align}
+    w(\mathcal{E}^{r}) = \frac{1}{\eta} \exp\left(-\frac{1}{\lambda} (C_{r} - \rho)\right). \nonumber
+\end{align}
+The optimal control input sequence is then updated according to
+\begin{align}
+    \mathbf{u}_k = \mathbf{u}_k + \sum_{r=0}^{R-1} w(\mathcal{E}^{r}) \boldsymbol{\varepsilon}^{r}_{k}. \nonumber
+\end{align}
+To enforce smoothness of the resulting controls a Savitzky-Golay filter is commonly applied on the control input sequence \cite{mppi_refinement_paper}. Finally, the first control input is applied to the real system, and the control sequence is shifted by one time step to prepare for the next iteration. An outline of the approach is given in Algorithm~\ref{alg:mppi_base}.
+
+\subsubsection{Adaptive Importance Sampling}
+\textcite{mppi_adaptive_importance_sampling} enhance the sample efficiency of standard \acrshort{mppi} by an adaptive importance sampling strategy \cite{adaptive_importance_sampling_review}. This method involves performing $L$ smaller rollout iterations within each \acrshort{mppi} cycle and iteratively adjusting the importance sampling distribution based on the performance of these rollouts. As illustrated in Figure~\ref{fig:ais:intuition}, this approach gradually improves sample quality, leading to a better approximation of the optimal controls.
+
+The core of this method is redefining the control input sampling distribution in Equation~\ref{eq:mppi_sampling_dist}. Instead of considering a distribution at each time step, a joint distribution over the entire input sequence is adopted:
+\begin{align}
+    \mathbf{V} \sim \mathcal{N}(\mathbf{U}^{\prime}, \boldsymbol{\Sigma}^{\prime}),
+\end{align}
+where $\mathbf{U}^{\prime} \in \mathbb{R}^{Nn_u}$ and $\boldsymbol{\Sigma}^{\prime} \in \mathbb{R}^{Nn_u \times Nn_u}$ parameterize the current sampling distribution. In every \acrshort{mppi} iteration, this distribution is initialized with the current optimal control sequence $\mathbf{U}$ and the nominal covariance matrix $\boldsymbol{\Sigma}$. During each of the $L$ adaptive sampling cycles, $R$ rollouts are generated and evaluated as in the standard \acrshort{mppi} approach. Based on the performance of these rollouts, the parameters $\mathbf{U}^{\prime}$ and $\boldsymbol{\Sigma}^{\prime}$ are adjusted to move closer to the optimal distribution $\mathbb{Q}^{\ast}$. This integration into the standard \acrshort{mppi} framework requires only minor modifications to the control cost and update steps to accommodate deviations from the previous optimal control sequence. For more details, refer to \textcite{mppi_adaptive_importance_sampling}.
+
+One technique to adjust the sampling distribution is the cross-entropy (CE) method \cite{cross_entropy_method}. The CE method selects the top fraction $\nu_{\text{CE}}$ of the $R$ best-performing rollouts and updates the distribution parameters $\mathbf{U}^{\prime}$ and $\boldsymbol{\Sigma}^{\prime}$ to maximize their likelihood. Although the sample mean and sample covariance are the maximum likelihood estimators, the sample covariance can become unstable with limited data due to its high variance \cite{shrinkage_algorithms}. To enhance stability, shrinkage estimators inject structure into the estimation process to reduce variance. Therefore, the noisy, unbiased sample covariance is averaged with a biased, low noise estimate of the true covariance. The weighting of the average is chosen to minimize a certain cost criterion. For more information on shrinkage algorithms, we refer to \cite{ledoit2003honey}, \cite{shrinkage_algorithms}, and \cite{schafer2005shrinkage}.
+
+\begin{figure}[tb]
+    \centering
+    \includestandalone{figures/control/adaptive_importance_sampling_intuition}
+    \caption[Adaptive importance sampling intuition]{Illustration of the adaptive importance sampling approach with $L=3$ and $R=6$. In each \acrshort{mppi} iteration, three sampling iterations are performed. During each iteration, $R$ trajectories are drawn from the current distribution $\mathcal{N}(\mathbf{U}^{\prime}, \boldsymbol{\Sigma}^{\prime})$. The sampling distribution is then updated based on these rollouts to approximate the optimal control distribution $\mathbb{Q}^{\ast}$.}
+    \label{fig:ais:intuition}
+\end{figure}
+
+\subsubsection{Control Rate Sampling}
+To improve control smoothness, \textcite{mppi_smoothing} enhance the standard \acrshort{mppi} formulation by introducing an input lifting strategy. Specifically, high-noise sampling is conducted in the space of derivative control inputs:
+\begin{align}
+    \mathbf{u}_{k} \sim \mathcal{N}(\mathbf{du}_{k}, \boldsymbol{\Sigma}), \nonumber
+\end{align}
+where $\mathbf{du}_{k}$ represents the optimal control rate at time step $k$ from the previous \acrshort{mppi} iteration, and $\mathbf{u}_{k}$ denotes the perturbed control rate. The actual system inputs $\mathbf{v}_{k}$ are then treated as augmented state variables, obtained through integration:
+\begin{align}
+    \mathbf{v}_{k+1} = \mathbf{v}_{k} + \mathbf{u}_{k}\Delta t. \nonumber
+\end{align}
+
+This approach achieves twofold smoothing. First, integration itself results in smoother control inputs across time steps. Second, by treating the control inputs as part of the state, it allows for arbitrary costs on control inputs without violating the quadratic cost structure assumed in Equation~\ref{eq:mppi_cost_assumption}. In particular, a control deviation cost can be applied to penalize chattering in the sampled control sequences. This method integrates seamlessly into the standard \acrshort{mppi} framework by simply incorporating control rate noise integration within each rollout.
+
+\subsection{Application}
+\label{sec:control_formulation}
+To enable efficient online tracking of the reference trajectory $\mathcal{T}^{\text{ref}}$, we develop a unified \acrshort{mppi}-based trajectory tracking controller that integrates adaptive importance sampling and control rate sampling. Specifically, we perform sampling in the control rate space and adaptively adjust the control rate sampling distribution toward its optimum using the cross-entropy method, as detailed in the previous sections. An overview of the entire approach is provided in Algorithm~\ref{alg:mppi_tracking_control}. In the following we detail the key components of the approach.
+
+\paragraph{Initialization of the Sampling Distribution}
+We initialize the control rate sampling distribution using the precomputed reference trajectory. Specifically, the control rate is set to follow the reference control input trajectory:
+\begin{align}
+    \mathbf{du}_{k} = \frac{\mathbf{u}^{\text{ref}}_{k+1} - \mathbf{u}^{\text{ref}}_{k}}{\Delta t}. \label{eq:distribution_initialization}
+\end{align}
+
+\paragraph{Cost Formulation}
+The cost function for each rollout comprises three key components. The tracking cost ensures accurate adherence to the reference trajectory, forming the core objective of the controller. Additionally, the control smoothing cost penalizes abrupt changes in control inputs, effectively preventing control chattering in the sampled sequences. Lastly, the standard \acrshort{mppi} control input cost that now serves as a penalty on the shift of the control rate distribution.
+
+\paragraph{Tracking Cost}
+The tracking cost evaluates how well each rollout follows the reference trajectory by penalizing deviations in both control inputs and states. For a specific rollout $r \in \mathbb{I}_{[1,R]}$, the tracking cost is defined as:
+\begin{align}
+    J^{\text{TR}}(\mathbf{X}^{r}, \mathbf{V}^r, \mathcal{T}^{\text{ref}}) = \sum_{k=0}^{N-1} \left\Vert \mathbf{v}^{r}_{k} - \mathbf{u}^{\text{ref}}_{k} \right\Vert_{\mathbf{R}}^{2} + c(\mathbf{x}^{r}_{k+1}, \mathbf{x}^{\text{ref}}_{k+1}), \label{eq:tracking_cost}
+\end{align}
+where $\mathbf{R}$ is a positive semidefinite cost matrix weighting the importance of the control inputs, and $c(\mathbf{x}^{r}_{k+1}, \mathbf{x}^{\text{ref}}_{k+1})$ measures the distance between the rollout state and the reference state, similar to the formulation in \textcite{mppi_drone}. Specifically, we use:
+\begin{align*}
+    c(\mathbf{x}^{r}_{k}, \mathbf{x}^{\text{ref}}_{k}) = &\, q_{\mathbf{p}} \left\Vert {^{W}\mathbf{p}_{V,k}^{r}} - {^{W}\mathbf{p}_{V,k}^{ref}} \right\Vert^{2} \\
+    &\, + q_{\mathbf{q}} \left( d_{\mathbf{q}}({^{W}\mathbf{q}_{V,k}^{r}}, {^{W}\mathbf{q}_{V,k}^{ref}}) \right)^{2} \\
+    &\, + q_{\mathbf{v}} \left\Vert {^{V}\mathbf{v}_{V,k}^{r}} - {^{V}\mathbf{v}_{V,k}^{ref}} \right\Vert^{2} \\
+    &\, + q_{\boldsymbol{\omega}} \left\Vert {^{V}\boldsymbol{\omega}_{V,k}^{r}} - {^{V}\boldsymbol{\omega}_{V,k}^{ref}} \right\Vert^{2},
+\end{align*}
+where $q_{\mathbf{p}}, q_{\mathbf{q}}, q_{\mathbf{v}}, q_{\boldsymbol{\omega}} \in \mathbb{R}_{\geq}$ are weighting factors, and $d_{\mathbf{q}}(\mathbf{q}_1, \mathbf{q}_2)$ computes the angle between two unit quaternions, representing the rotational offset from the reference trajectory.
+
+\paragraph{Smoothing Cost}
+To promote smooth control actions and prevent control chattering, we introduce a smoothing cost that penalizes large changes in control rates between consecutive time steps \cite{mppi_smoothing}:
+\begin{align}
+    J^{\text{SM}}(\mathbf{V}^r) = \sum_{k=0}^{N-1} \left\Vert \mathbf{v}^{r}_{k} - \mathbf{v}^{r}_{k-1} \right\Vert_{\Delta\mathbf{R}}^{2}, \label{eq:smoothing_cost}
+\end{align}
+where $\mathbf{v}^{r}_{-1} = \mathbf{v}_{-1}$ represents the control command from the previous iteration, and $\Delta\mathbf{R}$ is a positive semidefinite cost matrix weighting the penalty on control rate changes.
+
+\paragraph{Sampling Distribution Updates}
+The adaptive importance sampling strategy leverages the cross-entropy (CE) method to refine the sampling distribution based on rollout performance. Specifically, we select a fraction $\nu_{\text{CE}}$ of the $R$ best-performing rollouts as elite samples. The mean $\mathbf{dU}^{\prime}$ of the sampling distribution is updated to the sample mean of the elite samples, and the covariance $\boldsymbol{\Sigma}^{\prime}$ is updated using the shrinkage estimator proposed by \textcite{schafer2005shrinkage}. 
+
+\begin{algorithm}[tb]
+\caption{SMPPI-AIS Tracking Control}
+\label{alg:mppi_tracking_control}
+\begin{algorithmic}[1]
+\Statex \textbf{Given: } $\mathbf{f}\rightarrow\text{Dynamics Model}$
+\Statex \hspace{1.5cm} $R,\ N,\ L:\ \text{\# of rollouts, Prediction horizon, \# of AIS iterations}$
+\Statex \hspace{1.5cm} $\boldsymbol{\Sigma},\ \lambda,\ \alpha,\ \nu_{\text{CE}}:\ \text{Control parameters}$ 
+\Statex \hspace{1.5cm} $q_{\mathbf{p}}, q_{\mathbf{q}}, q_{\mathbf{v}}, q_{\boldsymbol{\omega}}, \mathbf{R}, \Delta\mathbf{R}:\ \text{Cost parameters}$ 
+\Statex \hspace{1.5cm} $\mathcal{T}^{\text{ref}}:\ \text{Reference Trajectory}$ 
+\Statex 
+
+\State $\mathbf{v}_{-1}, \mathbf{dU} \leftarrow \texttt{initialize}(\mathcal{T}^{\text{ref}}_{0:N});$
+\For{$i\leftarrow0\ \textbf{to}\ N_{\text{ref}}$}
+\State $\mathcal{T}^{\text{ref}}_{\text{sub}}\leftarrow\mathcal{T}^{\text{ref}}_{i:i+N};$
+\State $\mathbf{du}_{N-1}\leftarrow\texttt{initialize\_control\_rate}(\mathcal{T}^{\text{ref}}_{\text{sub}});$ \Comment{Equation~\ref{eq:distribution_initialization}}
+\State $\mathbf{x}_0\leftarrow\texttt{subscribe\_state()};$
+\State $\mathbf{dU}^{\prime} \leftarrow \mathbf{dU};$ \Comment{Initialize sampling distribution}
+\State $\boldsymbol{\Sigma}^{\prime} \leftarrow \boldsymbol{\Sigma};$
+\Statex
+\For{$l\leftarrow1\ \textbf{to}\ L$}
+
+    \For{$r\leftarrow1\ \textbf{to}\ R$}
+        \State $\mathbf{x}^r_0\leftarrow\mathbf{x}_0;$
+        \State Sample $\mathcal{E}^r \sim\mathcal{N}(\mathbf{0},\boldsymbol{\Sigma}^{\prime});$         
+        \For{$k\leftarrow0\ \textbf{to}\ N-1$} \Comment{Predict dynamics}
+            \State $\mathbf{u}_{k}^{r} = \mathbf{du}_{k}^{\prime} + \boldsymbol{\varepsilon}_{k}^r;$
+            \State $\mathbf{v}_{k}^{r} = \mathbf{v}_{k-1}^{r} + \mathbf{u}_{k}^{r}\Delta t;$
+            \State $\mathbf{x}_{k+1}^{r} = \mathbf{f}(\mathbf{x}_{k}^{r},\mathbf{v}_{k}^{r});$
+        \EndFor
+
+        \State $C_{r} \mathrel{+}= J^{\text{TR}}(\mathbf{X}^{r},\mathbf{V}^{r},\mathcal{T}^{\text{ref}});$ \Comment{Equation~\ref{eq:tracking_cost}}
+        \State $C_{r} \mathrel{+}= J^{\text{SM}}(\mathbf{V}^{r});$ \Comment{Equation~\ref{eq:smoothing_cost}} 
+        \State $C_{r} \mathrel{+}= \lambda(1-\alpha)\mathbf{dU}\boldsymbol{\Sigma}^{\prime^{-1}}(\mathcal{E}^r+\mathbf{dU}^{\prime}-\mathbf{dU});$
+    \EndFor
+  
+    \If{$l<L$}
+        \State $\mathbf{dU}^{\prime},\boldsymbol{\Sigma}^{\prime}\leftarrow\texttt{update\_sampling\_dist}(\mathbf{dU}^{\prime},\boldsymbol{\Sigma}^{\prime}, \mathbf{C},\mathbf{\mathcal{E}});$
+    \EndIf
+\EndFor
+
+\State $\rho \leftarrow \min(\mathbf{C});$
+\State $\eta \leftarrow \sum_{r=1}^{R} \exp(-\frac{1}{\lambda}(C_r-\rho));$
+
+\For{$r\leftarrow1\ \textbf{to}\ R$} \Comment{Compute control input rate update}
+    \State $w_r \leftarrow \frac{1}{\eta}\exp(-\frac{1}{\lambda}(C_r-\rho));$
+    \State $\mathbf{dU} \mathrel{+}= w_r(\mathcal{E}^r+\mathbf{dU}^{\prime}-\mathbf{dU});$
+\EndFor
+
+\For{$k\leftarrow0\ \textbf{to}\ N-1$} \Comment{Compute control input sequence}
+    \State $\mathbf{v}_k = \mathbf{v}_{k-1} + \mathbf{du}_{k}\Delta t;$
+\EndFor
+
+\State $\texttt{send\_to\_actuators}(\mathbf{v}_0);$
+\State $\mathbf{v}_{-1} \leftarrow \mathbf{v}_0;$
+\State $\mathbf{dU}\leftarrow\texttt{slide\_control\_rate}(\mathbf{dU});$
+\EndFor
+
+\end{algorithmic}
+\end{algorithm}
+
+
+
+
+%%%%% Emacs-related stuff
+%%% Local Variables: 
+%%% mode: latex
+%%% TeX-master: "../../main"
+%%% End: 

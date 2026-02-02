@@ -1,0 +1,25 @@
+\begin{tikzpicture}[
+    block/.style = {rectangle, rounded corners=8pt, draw, minimum width=2cm, minimum height=1cm, align=center},
+    arrow/.style = {->, thick, >=Stealth},
+    ]
+    
+    % Nodes
+    \node[block] (system) {System};
+    \node[block, below=1.5cm of system] (sensor) {Sensors};
+    \node[block, left=0.75cm of system] (actuator) {Actuators};
+    \node[block, left=0.75cm of sensor] (estimator) {Estimator};
+    \node[block, left=1.25cm of actuator] (controller) {Controller};
+    \node[circle, minimum size=0.75cm, draw, left=0.5cm of controller] (junction) {};
+    \node[block, left=1.0cm of junction] (trajectory) {Trajectory};
+    
+    % Connections
+    \draw[arrow] (trajectory) -- (junction) node[midway, above] {$\mathbf{x}_{ref}$} node[near end, below] {$+$};
+    \draw[arrow] (estimator.west) -| (junction.south) node[near start, above] {$\hat{\mathbf{x}}_k$} node[right] {$-$};
+    \draw[arrow] (sensor.west) -- (estimator.east) node[midway, above] {$\hat{\mathbf{y}}_k$};
+    \draw[arrow] ($(system.east)+(0.75,0)$) |- (sensor.east);
+    \draw[arrow] (actuator.east) -- (system.west);
+    \draw[arrow] (controller.east) -- (actuator.west) node[near start, above] {$\mathbf{u}_k$};
+    \draw[arrow] (junction.east) -- (controller.west);
+    \draw[arrow] (system.east) -- ++(1.5,0) node[midway, above] {$\mathbf{y}(t)$};
+    
+\end{tikzpicture}
